@@ -1,93 +1,155 @@
 import { createResponsiveCanvas } from "./canvas.js";
 import { createGameLoop } from "./gameLoop.js";
+import {
+  LEVEL_GRIDS,
+  computeGridLayout,
+  createTileGrid,
+  getCellRect,
+  pointerEventToGrid,
+} from "./grid.js";
 
 const canvasEl = document.getElementById("game-canvas");
+
+const state = {
+  elapsed: 0,
+  smoothedDt: 1 / 60,
+  lastFrameDt: 0,
+  levelIndex: 0,
+  grid: null,
+  layout: null,
+  hoveredCell: null,
+  selectedCell: null,
+};
+
+function loadLevel(index) {
+  state.levelIndex =
+    ((index % LEVEL_GRIDS.length) + LEVEL_GRIDS.length) % LEVEL_GRIDS.length;
+  const spec = LEVEL_GRIDS[state.levelIndex];
+  state.grid = createTileGrid(spec.cols, spec.rows, () => ({
+    toggled: false,
+  }));
+  state.hoveredCell = null;
+  state.selectedCell = null;
+  updateGridLayout();
+}
+
+function updateGridLayout() {
+  if (!state.grid) {
+    return;
+  }
+  const { width, height } = viewport.getSize();
+  state.layout = computeGridLayout(width, height, state.grid.cols, state.grid.rows);
+}
 
 const viewport = createResponsiveCanvas(canvasEl, {
   mode: "fixed-aspect", // Switch to "fullscreen" for edge-to-edge fill
   width: 1280,
   height: 720,
   maxDpr: 2,
+  onResize: updateGridLayout,
 });
 
-const state = {
-  elapsed: 0,
-  smoothedDt: 1 / 60,
-  orbitAngle: 0,
-  lastFrameDt: 0,
-};
+loadLevel(0);
 
 function update(dt) {
   state.elapsed += dt;
   state.lastFrameDt = dt;
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
-  state.orbitAngle += dt * 1.4;
 }
 
 function render(_alpha, dt) {
   const { ctx } = viewport;
   const { width, height, dpr, mode } = viewport.getSize();
+  const { layout, grid, hoveredCell, selectedCell } = state;
 
   // Clear background
   ctx.fillStyle = "#111722";
   ctx.fillRect(0, 0, width, height);
-
-  // Draw subtle reference grid
-  const gridSize = 64;
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let x = gridSize; x < width; x += gridSize) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-  }
-  for (let y = gridSize; y < height; y += gridSize) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-  }
-  ctx.stroke();
 
   // Draw outer viewport border
   ctx.strokeStyle = "rgba(88, 166, 255, 0.35)";
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, width - 2, height - 2);
 
-  // Center indicator demonstrating smooth delta-time motion
-  const cx = width * 0.5;
-  const cy = height * 0.5;
-  const orbitRadius = Math.min(width, height) * 0.18;
+  // Draw tile grid
+  if (layout && grid) {
+    grid.forEach((cell, col, row) => {
+      const rect = getCellRect(layout, col, row);
+      const isHovered =
+        hoveredCell && hoveredCell.col === col && hoveredCell.row === row;
+      const isSelected =
+        selectedCell && selectedCell.col === col && selectedCell.row === row;
 
-  ctx.strokeStyle = "rgba(88, 166, 255, 0.25)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, orbitRadius, 0, Math.PI * 2);
-  ctx.stroke();
+      ctx.fillStyle = cell.toggled
+        ? "rgba(88, 166, 255, 0.28)"
+        : "rgba(30, 41, 59, 0.85)";
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
 
-  const px = cx + Math.cos(state.orbitAngle) * orbitRadius;
-  const py = cy + Math.sin(state.orbitAngle) * orbitRadius;
-  ctx.fillStyle = "#58a6ff";
-  ctx.beginPath();
-  ctx.arc(px, py, 10, 0, Math.PI * 2);
-  ctx.fill();
+      if (isHovered) {
+        ctx.fillStyle = "rgba(88, 166, 255, 0.14)";
+        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      }
+
+      ctx.strokeStyle = isSelected
+        ? "#79c0ff"
+        : isHovered
+          ? "rgba(121, 192, 255, 0.8)"
+          : "rgba(148, 163, 184, 0.28)";
+      ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.5;
+      ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+
+      // Subtle logical coordinate label inside each cell
+      ctx.fillStyle = "rgba(230, 237, 243, 0.4)";
+      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${col},${row}`, rect.cx, rect.cy);
+    });
+  }
 
   // Minimal diagnostic HUD
   const fps = state.smoothedDt > 0 ? Math.round(1 / state.smoothedDt) : 0;
   const displayDt = (loop.isPaused() ? 0 : dt || state.lastFrameDt) * 1000;
+  const levelSpec = LEVEL_GRIDS[state.levelIndex];
+  const hoverText = hoveredCell
+    ? `(${hoveredCell.col}, ${hoveredCell.row})`
+    : "none";
 
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
   ctx.fillStyle = "#e6edf3";
   ctx.font = "600 18px system-ui, -apple-system, sans-serif";
-  ctx.textBaseline = "top";
-  ctx.fillText(loop.isPaused() ? "PAUSED" : "RUNNING", 24, 22);
+  ctx.fillText(
+    `Level ${levelSpec.level} (${levelSpec.cols}×${levelSpec.rows})  •  ${
+      loop.isPaused() ? "PAUSED" : "RUNNING"
+    }`,
+    24,
+    22
+  );
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
   ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(`Mode: ${mode}`, 24, 52);
-  ctx.fillText(`Logical: ${width} × ${height} (DPR ${dpr.toFixed(2)})`, 24, 72);
-  ctx.fillText(`FPS: ${fps}  |  dt: ${displayDt.toFixed(2)} ms`, 24, 92);
-  ctx.fillText(`Elapsed: ${state.elapsed.toFixed(2)} s`, 24, 112);
+  ctx.fillText(
+    `Cell: ${layout ? `${layout.cellSize}px` : "-"} (gap ${
+      layout ? `${layout.gap}px` : "-"
+    })  |  Hover: ${hoverText}`,
+    24,
+    52
+  );
+  ctx.fillText(
+    `Mode: ${mode}  |  ${width}×${height} (DPR ${dpr.toFixed(
+      2
+    )})  |  FPS: ${fps}  |  dt: ${displayDt.toFixed(2)} ms`,
+    24,
+    72
+  );
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.5)";
-  ctx.fillText("Space: Pause/Resume  |  M: Toggle Canvas Mode", 24, height - 38);
+  ctx.fillText(
+    "Click/Tap: Toggle tile  |  1/2: Switch level  |  Space: Pause  |  M: Canvas Mode",
+    24,
+    height - 38
+  );
 }
 
 const loop = createGameLoop({
@@ -95,6 +157,45 @@ const loop = createGameLoop({
   render,
   maxDelta: 0.1,
   // fixedStep: 1 / 60, // Uncomment to enable fixed-timestep simulation
+});
+
+// Unified mouse/touch pointer-to-grid input
+canvasEl.addEventListener("pointermove", (event) => {
+  if (!state.layout) {
+    return;
+  }
+  const hit = pointerEventToGrid(
+    canvasEl,
+    viewport.getSize(),
+    state.layout,
+    event
+  );
+  state.hoveredCell = hit ? { col: hit.col, row: hit.row } : null;
+});
+
+canvasEl.addEventListener("pointerleave", () => {
+  state.hoveredCell = null;
+});
+
+canvasEl.addEventListener("pointerdown", (event) => {
+  if (!state.layout || !state.grid) {
+    return;
+  }
+  const hit = pointerEventToGrid(
+    canvasEl,
+    viewport.getSize(),
+    state.layout,
+    event
+  );
+  if (!hit) {
+    state.selectedCell = null;
+    return;
+  }
+  state.selectedCell = { col: hit.col, row: hit.row };
+  const tile = state.grid.get(hit.col, hit.row);
+  if (tile) {
+    tile.toggled = !tile.toggled;
+  }
 });
 
 window.addEventListener("keydown", (event) => {
@@ -110,6 +211,10 @@ window.addEventListener("keydown", (event) => {
         ? "fullscreen"
         : "fixed-aspect";
     viewport.setMode(nextMode);
+  } else if (event.code === "Digit1") {
+    loadLevel(0);
+  } else if (event.code === "Digit2") {
+    loadLevel(1);
   }
 });
 
