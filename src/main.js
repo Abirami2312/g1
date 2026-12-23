@@ -6,7 +6,12 @@ import {
   createTileGrid,
   pointerEventToGrid,
 } from "./grid.js";
-import { PIPE_TYPE, createPipe, rotatePipe } from "./pipe.js";
+import {
+  PIPE_TYPE,
+  createPipe,
+  rotatePipe,
+  updatePipeRotation,
+} from "./pipe.js";
 import { renderBoard } from "./renderer.js";
 
 const canvasEl = document.getElementById("game-canvas");
@@ -71,6 +76,10 @@ function update(dt) {
   state.elapsed += dt;
   state.lastFrameDt = dt;
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
+
+  if (state.grid) {
+    state.grid.forEach((pipe) => updatePipeRotation(pipe, dt));
+  }
 }
 
 function render(_alpha, dt) {

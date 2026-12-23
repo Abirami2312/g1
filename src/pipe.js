@@ -88,9 +88,13 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
     throw new RangeError(`Unknown pipe type: "${type}".`);
   }
 
+  const normalized = normalizeRotation(rotation);
+
   return {
     type,
-    rotation: normalizeRotation(rotation),
+    rotation: normalized,
+    visualAngle: normalized,
+    targetAngle: normalized,
     locked: Boolean(options.locked),
     filled: Boolean(options.filled),
   };
@@ -123,7 +127,25 @@ export function rotatePipe(pipe, steps = 1) {
     return pipe ? pipe.rotation : 0;
   }
   pipe.rotation = normalizeRotation(pipe.rotation + steps * 90);
+  pipe.targetAngle += steps * 90;
   return pipe.rotation;
+}
+
+/**
+ * Smoothly interpolates a pipe's `visualAngle` toward its `targetAngle`.
+ * Uses frame-rate-independent exponential smoothing for snappy rotations.
+ */
+export function updatePipeRotation(pipe, dt, speed = 18) {
+  if (!pipe) {
+    return;
+  }
+  const diff = pipe.targetAngle - pipe.visualAngle;
+  if (Math.abs(diff) <= 0.15) {
+    pipe.visualAngle = pipe.targetAngle;
+    return;
+  }
+  const factor = 1 - Math.exp(-speed * dt);
+  pipe.visualAngle += diff * factor;
 }
 
 /**

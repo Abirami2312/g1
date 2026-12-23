@@ -1,5 +1,5 @@
 import { getCellRect } from "./grid.js";
-import { DIR, PIPE_TYPE, getPipePorts, hasPort } from "./pipe.js";
+import { BASE_PORTS, DIR, PIPE_TYPE, hasPort } from "./pipe.js";
 
 function traceRoundedRect(ctx, x, y, width, height, radius) {
   const r = Math.max(0, Math.min(radius, width * 0.5, height * 0.5));
@@ -144,7 +144,10 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
     return;
   }
 
-  const ports = getPipePorts(pipe);
+  const basePorts = BASE_PORTS[pipe.type] ?? DIR.NONE;
+  const angleDeg =
+    typeof pipe.visualAngle === "number" ? pipe.visualAngle : pipe.rotation;
+  const angleRad = (angleDeg * Math.PI) / 180;
   const { cx, cy, width } = rect;
   const half = width * 0.5;
   const outerW = Math.max(10, width * 0.28);
@@ -158,13 +161,18 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
     [DIR.LEFT, -half, 0],
   ];
 
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angleRad);
+  ctx.translate(-cx, -cy);
+
   const strokeArms = (color, lineWidth) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
     ctx.lineCap = "butt";
     ctx.beginPath();
     for (const [flag, dx, dy] of dirs) {
-      if (hasPort(ports, flag)) {
+      if (hasPort(basePorts, flag)) {
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + dx, cy + dy);
       }
@@ -196,12 +204,14 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
 
   // Port edge flanges
   for (const [flag] of dirs) {
-    if (hasPort(ports, flag)) {
+    if (hasPort(basePorts, flag)) {
       drawFlange(ctx, cx, cy, half, flag, width, pipe.filled);
     }
   }
 
-  // Special overlays for source and drain
+  ctx.restore();
+
+  // Special overlays for source and drain (kept upright)
   if (pipe.type === PIPE_TYPE.SOURCE) {
     drawSourceNode(ctx, cx, cy, width, time);
   } else if (pipe.type === PIPE_TYPE.DRAIN) {
