@@ -7,8 +7,23 @@ import {
   getCellRect,
   pointerEventToGrid,
 } from "./grid.js";
+import {
+  DIR,
+  PIPE_TYPE,
+  createPipe,
+  getPipePorts,
+  hasPort,
+  rotatePipe,
+} from "./pipe.js";
 
 const canvasEl = document.getElementById("game-canvas");
+
+const DEMO_TYPES = [
+  PIPE_TYPE.STRAIGHT,
+  PIPE_TYPE.ELBOW,
+  PIPE_TYPE.TEE,
+  PIPE_TYPE.CROSS,
+];
 
 const state = {
   elapsed: 0,
@@ -25,9 +40,17 @@ function loadLevel(index) {
   state.levelIndex =
     ((index % LEVEL_GRIDS.length) + LEVEL_GRIDS.length) % LEVEL_GRIDS.length;
   const spec = LEVEL_GRIDS[state.levelIndex];
-  state.grid = createTileGrid(spec.cols, spec.rows, () => ({
-    toggled: false,
-  }));
+  state.grid = createTileGrid(spec.cols, spec.rows, (col, row) => {
+    if (col === 0 && row === 0) {
+      return createPipe(PIPE_TYPE.SOURCE, 0, { locked: true, filled: true });
+    }
+    if (col === spec.cols - 1 && row === spec.rows - 1) {
+      return createPipe(PIPE_TYPE.DRAIN, 0, { locked: true });
+    }
+    const type = DEMO_TYPES[(col + row * spec.cols) % DEMO_TYPES.length];
+    const rotation = ((col + row) % 4) * 90;
+    return createPipe(type, rotation);
+  });
   state.hoveredCell = null;
   state.selectedCell = null;
   updateGridLayout();
@@ -39,6 +62,65 @@ function updateGridLayout() {
   }
   const { width, height } = viewport.getSize();
   state.layout = computeGridLayout(width, height, state.grid.cols, state.grid.rows);
+}
+
+function drawPipe(ctx, rect, pipe) {
+  if (!pipe || pipe.type === PIPE_TYPE.EMPTY) {
+    return;
+  }
+
+  const ports = getPipePorts(pipe);
+  const { cx, cy, width } = rect;
+  const half = width * 0.5;
+  const outerWidth = Math.max(8, width * 0.28);
+  const innerWidth = Math.max(4, width * 0.14);
+
+  const drawArms = (strokeStyle, lineWidth) => {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = "butt";
+    ctx.beginPath();
+    if (hasPort(ports, DIR.TOP)) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy - half);
+    }
+    if (hasPort(ports, DIR.RIGHT)) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + half, cy);
+    }
+    if (hasPort(ports, DIR.BOTTOM)) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy + half);
+    }
+    if (hasPort(ports, DIR.LEFT)) {
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx - half, cy);
+    }
+    ctx.stroke();
+  };
+
+  // Outer pipe casing + inner channel
+  drawArms(pipe.filled ? "#38bdf8" : "#64748b", outerWidth);
+  drawArms(pipe.filled ? "#0ea5e9" : "#1e293b", innerWidth);
+
+  // Center hub
+  ctx.fillStyle = pipe.filled ? "#38bdf8" : "#64748b";
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerWidth * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Source / Drain node markers
+  if (pipe.type === PIPE_TYPE.SOURCE || pipe.type === PIPE_TYPE.DRAIN) {
+    ctx.fillStyle = pipe.type === PIPE_TYPE.SOURCE ? "#38bdf8" : "#22c55e";
+    ctx.beginPath();
+    ctx.arc(cx, cy, width * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = pipe.filled ? "#0ea5e9" : "#1e293b";
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerWidth * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 const viewport = createResponsiveCanvas(canvasEl, {
@@ -71,22 +153,22 @@ function render(_alpha, dt) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, width - 2, height - 2);
 
-  // Draw tile grid
+  // Draw tile grid and pipes
   if (layout && grid) {
-    grid.forEach((cell, col, row) => {
+    grid.forEach((pipe, col, row) => {
       const rect = getCellRect(layout, col, row);
       const isHovered =
         hoveredCell && hoveredCell.col === col && hoveredCell.row === row;
       const isSelected =
         selectedCell && selectedCell.col === col && selectedCell.row === row;
 
-      ctx.fillStyle = cell.toggled
-        ? "rgba(88, 166, 255, 0.28)"
-        : "rgba(30, 41, 59, 0.85)";
+      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
       ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
 
+      drawPipe(ctx, rect, pipe);
+
       if (isHovered) {
-        ctx.fillStyle = "rgba(88, 166, 255, 0.14)";
+        ctx.fillStyle = "rgba(88, 166, 255, 0.12)";
         ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
       }
 
@@ -97,13 +179,6 @@ function render(_alpha, dt) {
           : "rgba(148, 163, 184, 0.28)";
       ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.5;
       ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
-
-      // Subtle logical coordinate label inside each cell
-      ctx.fillStyle = "rgba(230, 237, 243, 0.4)";
-      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`${col},${row}`, rect.cx, rect.cy);
     });
   }
 
@@ -111,8 +186,10 @@ function render(_alpha, dt) {
   const fps = state.smoothedDt > 0 ? Math.round(1 / state.smoothedDt) : 0;
   const displayDt = (loop.isPaused() ? 0 : dt || state.lastFrameDt) * 1000;
   const levelSpec = LEVEL_GRIDS[state.levelIndex];
-  const hoverText = hoveredCell
-    ? `(${hoveredCell.col}, ${hoveredCell.row})`
+  const hoveredPipe =
+    hoveredCell && grid ? grid.get(hoveredCell.col, hoveredCell.row) : null;
+  const hoverText = hoveredPipe
+    ? `(${hoveredCell.col},${hoveredCell.row}) ${hoveredPipe.type} ${hoveredPipe.rotation}°`
     : "none";
 
   ctx.textAlign = "left";
@@ -129,13 +206,7 @@ function render(_alpha, dt) {
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
   ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(
-    `Cell: ${layout ? `${layout.cellSize}px` : "-"} (gap ${
-      layout ? `${layout.gap}px` : "-"
-    })  |  Hover: ${hoverText}`,
-    24,
-    52
-  );
+  ctx.fillText(`Hover: ${hoverText}`, 24, 52);
   ctx.fillText(
     `Mode: ${mode}  |  ${width}×${height} (DPR ${dpr.toFixed(
       2
@@ -146,7 +217,7 @@ function render(_alpha, dt) {
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.5)";
   ctx.fillText(
-    "Click/Tap: Toggle tile  |  1/2: Switch level  |  Space: Pause  |  M: Canvas Mode",
+    "Click/Tap: Rotate pipe  |  1/2: Switch level  |  Space: Pause  |  M: Canvas Mode",
     24,
     height - 38
   );
@@ -192,9 +263,9 @@ canvasEl.addEventListener("pointerdown", (event) => {
     return;
   }
   state.selectedCell = { col: hit.col, row: hit.row };
-  const tile = state.grid.get(hit.col, hit.row);
-  if (tile) {
-    tile.toggled = !tile.toggled;
+  const pipe = state.grid.get(hit.col, hit.row);
+  if (pipe) {
+    rotatePipe(pipe, 1);
   }
 });
 
