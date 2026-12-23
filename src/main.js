@@ -4,17 +4,10 @@ import {
   LEVEL_GRIDS,
   computeGridLayout,
   createTileGrid,
-  getCellRect,
   pointerEventToGrid,
 } from "./grid.js";
-import {
-  DIR,
-  PIPE_TYPE,
-  createPipe,
-  getPipePorts,
-  hasPort,
-  rotatePipe,
-} from "./pipe.js";
+import { PIPE_TYPE, createPipe, rotatePipe } from "./pipe.js";
+import { renderBoard } from "./renderer.js";
 
 const canvasEl = document.getElementById("game-canvas");
 
@@ -64,65 +57,6 @@ function updateGridLayout() {
   state.layout = computeGridLayout(width, height, state.grid.cols, state.grid.rows);
 }
 
-function drawPipe(ctx, rect, pipe) {
-  if (!pipe || pipe.type === PIPE_TYPE.EMPTY) {
-    return;
-  }
-
-  const ports = getPipePorts(pipe);
-  const { cx, cy, width } = rect;
-  const half = width * 0.5;
-  const outerWidth = Math.max(8, width * 0.28);
-  const innerWidth = Math.max(4, width * 0.14);
-
-  const drawArms = (strokeStyle, lineWidth) => {
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-    ctx.lineCap = "butt";
-    ctx.beginPath();
-    if (hasPort(ports, DIR.TOP)) {
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx, cy - half);
-    }
-    if (hasPort(ports, DIR.RIGHT)) {
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + half, cy);
-    }
-    if (hasPort(ports, DIR.BOTTOM)) {
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx, cy + half);
-    }
-    if (hasPort(ports, DIR.LEFT)) {
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx - half, cy);
-    }
-    ctx.stroke();
-  };
-
-  // Outer pipe casing + inner channel
-  drawArms(pipe.filled ? "#38bdf8" : "#64748b", outerWidth);
-  drawArms(pipe.filled ? "#0ea5e9" : "#1e293b", innerWidth);
-
-  // Center hub
-  ctx.fillStyle = pipe.filled ? "#38bdf8" : "#64748b";
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerWidth * 0.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Source / Drain node markers
-  if (pipe.type === PIPE_TYPE.SOURCE || pipe.type === PIPE_TYPE.DRAIN) {
-    ctx.fillStyle = pipe.type === PIPE_TYPE.SOURCE ? "#38bdf8" : "#22c55e";
-    ctx.beginPath();
-    ctx.arc(cx, cy, width * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = pipe.filled ? "#0ea5e9" : "#1e293b";
-    ctx.beginPath();
-    ctx.arc(cx, cy, innerWidth * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
 const viewport = createResponsiveCanvas(canvasEl, {
   mode: "fixed-aspect", // Switch to "fullscreen" for edge-to-edge fill
   width: 1280,
@@ -142,45 +76,13 @@ function update(dt) {
 function render(_alpha, dt) {
   const { ctx } = viewport;
   const { width, height, dpr, mode } = viewport.getSize();
-  const { layout, grid, hoveredCell, selectedCell } = state;
+  const { layout, grid, hoveredCell, selectedCell, elapsed } = state;
 
-  // Clear background
-  ctx.fillStyle = "#111722";
-  ctx.fillRect(0, 0, width, height);
-
-  // Draw outer viewport border
-  ctx.strokeStyle = "rgba(88, 166, 255, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, width - 2, height - 2);
-
-  // Draw tile grid and pipes
-  if (layout && grid) {
-    grid.forEach((pipe, col, row) => {
-      const rect = getCellRect(layout, col, row);
-      const isHovered =
-        hoveredCell && hoveredCell.col === col && hoveredCell.row === row;
-      const isSelected =
-        selectedCell && selectedCell.col === col && selectedCell.row === row;
-
-      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
-
-      drawPipe(ctx, rect, pipe);
-
-      if (isHovered) {
-        ctx.fillStyle = "rgba(88, 166, 255, 0.12)";
-        ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
-      }
-
-      ctx.strokeStyle = isSelected
-        ? "#79c0ff"
-        : isHovered
-          ? "rgba(121, 192, 255, 0.8)"
-          : "rgba(148, 163, 184, 0.28)";
-      ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.5;
-      ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
-    });
-  }
+  renderBoard(ctx, width, height, grid, layout, {
+    hoveredCell,
+    selectedCell,
+    elapsed,
+  });
 
   // Minimal diagnostic HUD
   const fps = state.smoothedDt > 0 ? Math.round(1 / state.smoothedDt) : 0;
