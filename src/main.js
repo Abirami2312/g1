@@ -1,4 +1,5 @@
 import { createResponsiveCanvas } from "./canvas.js";
+import { computeWaterFlow } from "./flow.js";
 import { createGameLoop } from "./gameLoop.js";
 import {
   LEVEL_GRIDS,
@@ -32,7 +33,16 @@ const state = {
   layout: null,
   hoveredCell: null,
   selectedCell: null,
+  flow: null,
 };
+
+function updateFlow() {
+  if (!state.grid) {
+    state.flow = null;
+    return;
+  }
+  state.flow = computeWaterFlow(state.grid);
+}
 
 function loadLevel(index) {
   state.levelIndex =
@@ -52,6 +62,7 @@ function loadLevel(index) {
   state.hoveredCell = null;
   state.selectedCell = null;
   updateGridLayout();
+  updateFlow();
 }
 
 function updateGridLayout() {
@@ -115,9 +126,18 @@ function render(_alpha, dt) {
     22
   );
 
+  const filledCount = state.flow ? state.flow.filledCells.length : 0;
+  const drainStatus = state.flow?.allDrainsFilled ? "CONNECTED" : "WAITING";
+
   ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
   ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(`Hover: ${hoverText}`, 24, 52);
+  ctx.fillText(
+    `Hover: ${hoverText}  |  Water: ${filledCount} tile${
+      filledCount === 1 ? "" : "s"
+    }  |  Drain: ${drainStatus}`,
+    24,
+    52
+  );
   ctx.fillText(
     `Mode: ${mode}  |  ${width}×${height} (DPR ${dpr.toFixed(
       2
@@ -177,6 +197,7 @@ canvasEl.addEventListener("pointerdown", (event) => {
   const pipe = state.grid.get(hit.col, hit.row);
   if (pipe) {
     rotatePipe(pipe, 1);
+    updateFlow();
   }
 });
 
