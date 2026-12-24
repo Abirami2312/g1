@@ -390,15 +390,15 @@ export function drawLevelCompleteOverlay(
   ctx,
   width,
   height,
-  { level, moves, timeSeconds, hasNextLevel }
+  { level, moves, timeSeconds, hasNextLevel, score = null, totalScore = 0 }
 ) {
   ctx.save();
 
-  ctx.fillStyle = "rgba(11, 16, 24, 0.55)";
+  ctx.fillStyle = "rgba(11, 16, 24, 0.58)";
   ctx.fillRect(0, 0, width, height);
 
-  const cardW = Math.min(420, width - 48);
-  const cardH = 210;
+  const cardW = Math.min(440, width - 48);
+  const cardH = score ? 290 : 210;
   const cardX = (width - cardW) * 0.5;
   const cardY = (height - cardH) * 0.5;
 
@@ -414,22 +414,100 @@ export function drawLevelCompleteOverlay(
 
   ctx.fillStyle = "#4ade80";
   ctx.font = "700 28px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`Level ${level} Complete!`, width * 0.5, cardY + 58);
+  ctx.fillText(`Level ${level} Complete!`, width * 0.5, cardY + 48);
 
   ctx.fillStyle = "#e6edf3";
-  ctx.font = "500 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.font = "500 15px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillText(
     `Moves: ${moves}   •   Time: ${timeSeconds.toFixed(1)}s`,
     width * 0.5,
-    cardY + 108
+    cardY + 86
   );
 
+  if (score) {
+    const rows = [
+      ["Base", `+${score.basePoints}`],
+      ["Time Bonus", `+${score.timeBonus}`],
+      ["Efficiency", `+${score.efficiencyBonus}`],
+      ["Fast Solve", score.fastBonus > 0 ? `+${score.fastBonus}` : "+0"],
+    ];
+
+    ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
+    rows.forEach(([label, value], i) => {
+      const y = cardY + 122 + i * 22;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
+      ctx.fillText(label, cardX + 56, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle =
+        label === "Fast Solve" && score.fastBonus > 0 ? "#fbbf24" : "#e6edf3";
+      ctx.fillText(value, cardX + cardW - 56, y);
+    });
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 18px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(
+      `+${score.total} pts  (Total: ${totalScore})`,
+      width * 0.5,
+      cardY + 220
+    );
+  }
+
+  ctx.textAlign = "center";
   ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
   ctx.font = "14px system-ui, -apple-system, sans-serif";
   const actionLabel = hasNextLevel
     ? "Click or press Enter for Next Level  •  R: Replay"
     : "Click or press Enter to Restart  •  R: Replay";
-  ctx.fillText(actionLabel, width * 0.5, cardY + 162);
+  ctx.fillText(actionLabel, width * 0.5, cardY + cardH - 30);
+
+  ctx.restore();
+}
+
+/**
+ * Draws a centered timeout overlay card when the countdown reaches zero.
+ */
+export function drawTimeUpOverlay(ctx, width, height, { level, totalScore = 0 }) {
+  ctx.save();
+
+  ctx.fillStyle = "rgba(11, 16, 24, 0.62)";
+  ctx.fillRect(0, 0, width, height);
+
+  const cardW = Math.min(420, width - 48);
+  const cardH = 200;
+  const cardX = (width - cardW) * 0.5;
+  const cardY = (height - cardH) * 0.5;
+
+  traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "#1a1319";
+  ctx.fill();
+  ctx.strokeStyle = "#ef4444";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillStyle = "#f87171";
+  ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Time's Up!", width * 0.5, cardY + 56);
+
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "500 15px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Level ${level}  •  Total Score: ${totalScore}`,
+    width * 0.5,
+    cardY + 104
+  );
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
+  ctx.font = "14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    "Click or press Enter / R to Retry",
+    width * 0.5,
+    cardY + 154
+  );
 
   ctx.restore();
 }

@@ -14,7 +14,12 @@ import {
   updatePipeRotation,
   updatePipeWater,
 } from "./pipe.js";
-import { drawLevelCompleteOverlay, renderBoard } from "./renderer.js";
+import {
+  drawLevelCompleteOverlay,
+  drawTimeUpOverlay,
+  renderBoard,
+} from "./renderer.js";
+import { calculateLevelScore, formatTimer } from "./scoring.js";
 
 const canvasEl = document.getElementById("game-canvas");
 
@@ -37,8 +42,13 @@ const state = {
   flow: null,
   moves: 0,
   levelElapsed: 0,
+  timeLimit: 60,
+  timeRemaining: 60,
   levelComplete: false,
+  levelFailed: false,
   completeTime: 0,
+  totalScore: 0,
+  lastScore: null,
 };
 
 function updateFlow() {
@@ -68,9 +78,18 @@ function updateFlow() {
   }
 
   // Trigger level-complete state as soon as BFS reaches all required drains
-  if (!state.levelComplete && state.flow.allDrainsFilled) {
+  if (!state.levelComplete && !state.levelFailed && state.flow.allDrainsFilled) {
+    const spec = LEVEL_GRIDS[state.levelIndex];
     state.levelComplete = true;
     state.completeTime = state.levelElapsed;
+    state.lastScore = calculateLevelScore({
+      remainingTime: state.timeRemaining,
+      timeLimit: state.timeLimit,
+      moves: state.moves,
+      parMoves: spec.parMoves,
+      fastBonusWindow: spec.fastBonusWindow,
+    });
+    state.totalScore += state.lastScore.total;
   }
 }
 
@@ -93,8 +112,12 @@ function loadLevel(index) {
   state.selectedCell = null;
   state.moves = 0;
   state.levelElapsed = 0;
+  state.timeLimit = spec.timeLimit ?? 60;
+  state.timeRemaining = state.timeLimit;
   state.levelComplete = false;
+  state.levelFailed = false;
   state.completeTime = 0;
+  state.lastScore = null;
   updateGridLayout();
   updateFlow();
 }
@@ -122,8 +145,12 @@ function update(dt) {
   state.lastFrameDt = dt;
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
 
-  if (!state.levelComplete) {
+  if (!state.levelComplete && !state.levelFailed) {
     state.levelElapsed += dt;
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    if (state.timeRemaining <= 0) {
+      state.levelFailed = true;
+    }
   }
 
   if (state.grid) {
@@ -187,6 +214,29 @@ function render(_alpha, dt) {
     72
   );
 
+  // Top-right live timer & score readout
+  const timerColor =
+    state.timeRemaining <= 10
+      ? "#f87171"
+      : state.timeRemaining <= 20
+        ? "#fbbf24"
+        : "#38bdf8";
+
+  ctx.textAlign = "right";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = timerColor;
+  ctx.font = "700 22px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(formatTimer(state.timeRemaining), width - 24, 20);
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.78)";
+  ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Score: ${state.totalScore}  |  Moves: ${state.moves}/${levelSpec.parMoves}`,
+    width - 24,
+    50
+  );
+
+  ctx.textAlign = "left";
   ctx.fillStyle = "rgba(230, 237, 243, 0.5)";
   ctx.fillText(
     "Click/Tap: Rotate pipe  |  1/2: Switch level  |  R: Reset  |  Space: Pause  |  M: Mode",
@@ -200,6 +250,13 @@ function render(_alpha, dt) {
       moves: state.moves,
       timeSeconds: state.completeTime,
       hasNextLevel: state.levelIndex < LEVEL_GRIDS.length - 1,
+      score: state.lastScore,
+      totalScore: state.totalScore,
+    });
+  } else if (state.levelFailed) {
+    drawTimeUpOverlay(ctx, width, height, {
+      level: levelSpec.level,
+      totalScore: state.totalScore,
     });
   }
 }
@@ -234,6 +291,10 @@ canvasEl.addEventListener("pointerdown", (event) => {
     loadLevel(state.levelIndex + 1);
     return;
   }
+  if (state.levelFailed) {
+    loadLevel(state.levelIndex);
+    return;
+  }
   if (!state.layout || !state.grid) {
     return;
   }
@@ -263,6 +324,11 @@ window.addEventListener("keydown", (event) => {
   if (state.levelComplete && (event.code === "Enter" || event.code === "Space")) {
     event.preventDefault();
     loadLevel(state.levelIndex + 1);
+    return;
+  }
+  if (state.levelFailed && (event.code === "Enter" || event.code === "Space")) {
+    event.preventDefault();
+    loadLevel(state.levelIndex);
     return;
   }
   if (event.code === "KeyR") {

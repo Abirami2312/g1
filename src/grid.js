@@ -4,8 +4,22 @@
  */
 
 export const LEVEL_GRIDS = Object.freeze([
-  Object.freeze({ level: 1, cols: 5, rows: 5 }),
-  Object.freeze({ level: 2, cols: 6, rows: 6 }),
+  Object.freeze({
+    level: 1,
+    cols: 5,
+    rows: 5,
+    timeLimit: 60,
+    parMoves: 10,
+    fastBonusWindow: 25,
+  }),
+  Object.freeze({
+    level: 2,
+    cols: 6,
+    rows: 6,
+    timeLimit: 90,
+    parMoves: 16,
+    fastBonusWindow: 40,
+  }),
 ]);
 
 /**
