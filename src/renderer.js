@@ -382,3 +382,54 @@ export function renderBoard(ctx, width, height, grid, layout, state = {}) {
     drawPipe(ctx, rect, pipe, elapsed);
   });
 }
+
+/**
+ * Draws a centered completion overlay card over the solved board.
+ */
+export function drawLevelCompleteOverlay(
+  ctx,
+  width,
+  height,
+  { level, moves, timeSeconds, hasNextLevel }
+) {
+  ctx.save();
+
+  ctx.fillStyle = "rgba(11, 16, 24, 0.55)";
+  ctx.fillRect(0, 0, width, height);
+
+  const cardW = Math.min(420, width - 48);
+  const cardH = 210;
+  const cardX = (width - cardW) * 0.5;
+  const cardY = (height - cardH) * 0.5;
+
+  traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "#111927";
+  ctx.fill();
+  ctx.strokeStyle = "#22c55e";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillStyle = "#4ade80";
+  ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`Level ${level} Complete!`, width * 0.5, cardY + 58);
+
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "500 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Moves: ${moves}   •   Time: ${timeSeconds.toFixed(1)}s`,
+    width * 0.5,
+    cardY + 108
+  );
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
+  ctx.font = "14px system-ui, -apple-system, sans-serif";
+  const actionLabel = hasNextLevel
+    ? "Click or press Enter for Next Level  •  R: Replay"
+    : "Click or press Enter to Restart  •  R: Replay";
+  ctx.fillText(actionLabel, width * 0.5, cardY + 162);
+
+  ctx.restore();
+}

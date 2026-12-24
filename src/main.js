@@ -14,7 +14,7 @@ import {
   updatePipeRotation,
   updatePipeWater,
 } from "./pipe.js";
-import { renderBoard } from "./renderer.js";
+import { drawLevelCompleteOverlay, renderBoard } from "./renderer.js";
 
 const canvasEl = document.getElementById("game-canvas");
 
@@ -35,6 +35,10 @@ const state = {
   hoveredCell: null,
   selectedCell: null,
   flow: null,
+  moves: 0,
+  levelElapsed: 0,
+  levelComplete: false,
+  completeTime: 0,
 };
 
 function updateFlow() {
@@ -62,6 +66,12 @@ function updateFlow() {
       }
     }
   }
+
+  // Trigger level-complete state as soon as BFS reaches all required drains
+  if (!state.levelComplete && state.flow.allDrainsFilled) {
+    state.levelComplete = true;
+    state.completeTime = state.levelElapsed;
+  }
 }
 
 function loadLevel(index) {
@@ -81,6 +91,10 @@ function loadLevel(index) {
   });
   state.hoveredCell = null;
   state.selectedCell = null;
+  state.moves = 0;
+  state.levelElapsed = 0;
+  state.levelComplete = false;
+  state.completeTime = 0;
   updateGridLayout();
   updateFlow();
 }
@@ -107,6 +121,10 @@ function update(dt) {
   state.elapsed += dt;
   state.lastFrameDt = dt;
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
+
+  if (!state.levelComplete) {
+    state.levelElapsed += dt;
+  }
 
   if (state.grid) {
     state.grid.forEach((pipe) => {
@@ -171,10 +189,19 @@ function render(_alpha, dt) {
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.5)";
   ctx.fillText(
-    "Click/Tap: Rotate pipe  |  1/2: Switch level  |  Space: Pause  |  M: Canvas Mode",
+    "Click/Tap: Rotate pipe  |  1/2: Switch level  |  R: Reset  |  Space: Pause  |  M: Mode",
     24,
     height - 38
   );
+
+  if (state.levelComplete) {
+    drawLevelCompleteOverlay(ctx, width, height, {
+      level: levelSpec.level,
+      moves: state.moves,
+      timeSeconds: state.completeTime,
+      hasNextLevel: state.levelIndex < LEVEL_GRIDS.length - 1,
+    });
+  }
 }
 
 const loop = createGameLoop({
@@ -203,6 +230,10 @@ canvasEl.addEventListener("pointerleave", () => {
 });
 
 canvasEl.addEventListener("pointerdown", (event) => {
+  if (state.levelComplete) {
+    loadLevel(state.levelIndex + 1);
+    return;
+  }
   if (!state.layout || !state.grid) {
     return;
   }
@@ -218,8 +249,9 @@ canvasEl.addEventListener("pointerdown", (event) => {
   }
   state.selectedCell = { col: hit.col, row: hit.row };
   const pipe = state.grid.get(hit.col, hit.row);
-  if (pipe) {
+  if (pipe && !pipe.locked) {
     rotatePipe(pipe, 1);
+    state.moves += 1;
     updateFlow();
   }
 });
@@ -228,7 +260,14 @@ window.addEventListener("keydown", (event) => {
   if (event.repeat) {
     return;
   }
-  if (event.code === "Space") {
+  if (state.levelComplete && (event.code === "Enter" || event.code === "Space")) {
+    event.preventDefault();
+    loadLevel(state.levelIndex + 1);
+    return;
+  }
+  if (event.code === "KeyR") {
+    loadLevel(state.levelIndex);
+  } else if (event.code === "Space") {
     event.preventDefault();
     loop.togglePause();
   } else if (event.code === "KeyM") {
