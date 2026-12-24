@@ -13,6 +13,7 @@ import {
 } from "./pipe.js";
 import {
   drawLevelCompleteOverlay,
+  drawLevelOneGuidance,
   drawStartOverlay,
   drawTimeUpOverlay,
   drawVictoryOverlay,
@@ -209,6 +210,10 @@ function render() {
     selectedCell: currentState === GAME_STATE.PLAYING ? selectedCell : null,
     elapsed,
   });
+
+  if (currentState === GAME_STATE.PLAYING && levelSpec.level === 1) {
+    drawLevelOneGuidance(ctx, layout, { elapsed, moves: state.moves });
+  }
 
   // Compact bottom hint bar
   const filledCount = state.flow ? state.flow.filledCells.length : 0;

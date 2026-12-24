@@ -610,3 +610,107 @@ export function drawVictoryOverlay(
 
   ctx.restore();
 }
+
+/**
+ * Draws a small directional chevron arrow centered at (x, y) pointing right
+ * rotated by `angleRad`.
+ */
+function drawChevron(ctx, x, y, size, angleRad, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, size * 0.28);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.45, -size * 0.5);
+  ctx.lineTo(size * 0.45, 0);
+  ctx.lineTo(-size * 0.45, size * 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws subtle diegetic guidance for Level 1:
+ * - Animated flow direction arrows leaving the source and entering the drain
+ * - Pulsing highlight & short "Tap to Rotate" prompt on the first interactive
+ *   pipe until the player makes their first move.
+ */
+export function drawLevelOneGuidance(
+  ctx,
+  layout,
+  { elapsed = 0, moves = 0, sourceCell = { col: 0, row: 1 }, firstPipeCell = { col: 1, row: 1 }, drainCell = { col: 4, row: 3 } } = {}
+) {
+  if (!layout) {
+    return;
+  }
+
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.2);
+  const drift = Math.sin(elapsed * 3.6) * Math.max(2, layout.cellSize * 0.03);
+  const chevronSize = Math.max(7, layout.cellSize * 0.11);
+
+  // Subtle outgoing arrow from source into the first pipe
+  const srcRect = getCellRect(layout, sourceCell.col, sourceCell.row);
+  drawChevron(
+    ctx,
+    srcRect.x + srcRect.width + layout.gap * 0.5 + drift,
+    srcRect.cy,
+    chevronSize,
+    0,
+    `rgba(125, 211, 252, ${0.48 + pulse * 0.4})`
+  );
+
+  // Subtle incoming arrow into drain from its left neighbor
+  const drainRect = getCellRect(layout, drainCell.col, drainCell.row);
+  drawChevron(
+    ctx,
+    drainRect.x - layout.gap * 0.5 + drift,
+    drainRect.cy,
+    chevronSize,
+    0,
+    `rgba(74, 222, 128, ${0.4 + pulse * 0.38})`
+  );
+
+  // Show pulsing highlight + "Tap to Rotate" prompt until the first rotation
+  if (moves === 0) {
+    const firstRect = getCellRect(layout, firstPipeCell.col, firstPipeCell.row);
+    const radius = Math.max(6, Math.floor(firstRect.width * 0.1));
+    const expand = 3 + pulse * 4;
+
+    ctx.save();
+    traceRoundedRect(
+      ctx,
+      firstRect.x - expand,
+      firstRect.y - expand,
+      firstRect.width + expand * 2,
+      firstRect.height + expand * 2,
+      radius + 3
+    );
+    ctx.strokeStyle = `rgba(125, 211, 252, ${0.45 + pulse * 0.5})`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Floating prompt pill above the first interactive pipe
+    const label = "Tap to Rotate";
+    ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 20;
+    const pillH = 26;
+    const pillX = firstRect.cx - pillW * 0.5;
+    const pillY = firstRect.y - pillH - 12 - pulse * 2;
+
+    traceRoundedRect(ctx, pillX, pillY, pillW, pillH, 13);
+    ctx.fillStyle = "rgba(15, 23, 36, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, firstRect.cx, pillY + pillH * 0.5);
+    ctx.restore();
+  }
+}
