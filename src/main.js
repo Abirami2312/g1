@@ -2,14 +2,11 @@ import { createResponsiveCanvas } from "./canvas.js";
 import { computeWaterFlow } from "./flow.js";
 import { createGameLoop } from "./gameLoop.js";
 import {
-  LEVEL_GRIDS,
   computeGridLayout,
-  createTileGrid,
   pointerEventToGrid,
 } from "./grid.js";
+import { LEVELS } from "./levels.js";
 import {
-  PIPE_TYPE,
-  createPipe,
   rotatePipe,
   updatePipeRotation,
   updatePipeWater,
@@ -29,13 +26,6 @@ const hudLevelEl = document.getElementById("hud-level");
 const hudScoreEl = document.getElementById("hud-score");
 const hudTimerEl = document.getElementById("hud-timer");
 const hudRestartEl = document.getElementById("hud-restart");
-
-const DEMO_TYPES = [
-  PIPE_TYPE.STRAIGHT,
-  PIPE_TYPE.ELBOW,
-  PIPE_TYPE.TEE,
-  PIPE_TYPE.CROSS,
-];
 
 const state = {
   elapsed: 0,
@@ -66,7 +56,7 @@ const fsm = createStateMachine(GAME_STATE.START, () => {
 });
 
 function syncHud(force = false) {
-  const levelSpec = LEVEL_GRIDS[state.levelIndex];
+  const levelSpec = LEVELS[state.levelIndex];
   const displaySecond = Math.max(0, Math.ceil(state.timeRemaining));
 
   if (force || lastHudLevel !== levelSpec.level) {
@@ -118,7 +108,7 @@ function updateFlow() {
 
   // Trigger LEVEL_COMPLETE or VICTORY as soon as BFS reaches all required drains
   if (fsm.is(GAME_STATE.PLAYING) && state.flow.allDrainsFilled) {
-    const spec = LEVEL_GRIDS[state.levelIndex];
+    const spec = LEVELS[state.levelIndex];
     state.completeTime = state.levelElapsed;
     state.lastScore = calculateLevelScore({
       remainingTime: state.timeRemaining,
@@ -129,26 +119,16 @@ function updateFlow() {
     });
     state.totalScore += state.lastScore.total;
 
-    const hasNextLevel = state.levelIndex < LEVEL_GRIDS.length - 1;
+    const hasNextLevel = state.levelIndex < LEVELS.length - 1;
     fsm.transition(hasNextLevel ? GAME_STATE.LEVEL_COMPLETE : GAME_STATE.VICTORY);
   }
 }
 
 function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
   state.levelIndex =
-    ((index % LEVEL_GRIDS.length) + LEVEL_GRIDS.length) % LEVEL_GRIDS.length;
-  const spec = LEVEL_GRIDS[state.levelIndex];
-  state.grid = createTileGrid(spec.cols, spec.rows, (col, row) => {
-    if (col === 0 && row === 0) {
-      return createPipe(PIPE_TYPE.SOURCE, 0, { locked: true, filled: true });
-    }
-    if (col === spec.cols - 1 && row === spec.rows - 1) {
-      return createPipe(PIPE_TYPE.DRAIN, 0, { locked: true });
-    }
-    const type = DEMO_TYPES[(col + row * spec.cols) % DEMO_TYPES.length];
-    const rotation = ((col + row) % 4) * 90;
-    return createPipe(type, rotation);
-  });
+    ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+  const spec = LEVELS[state.levelIndex];
+  state.grid = spec.build();
   state.hoveredCell = null;
   state.selectedCell = null;
   state.moves = 0;
@@ -221,7 +201,7 @@ function render() {
   const { ctx } = viewport;
   const { width, height } = viewport.getSize();
   const { layout, grid, hoveredCell, selectedCell, elapsed } = state;
-  const levelSpec = LEVEL_GRIDS[state.levelIndex];
+  const levelSpec = LEVELS[state.levelIndex];
   const currentState = fsm.getState();
 
   renderBoard(ctx, width, height, grid, layout, {
@@ -251,7 +231,7 @@ function render() {
       level: levelSpec.level,
       moves: state.moves,
       timeSeconds: state.completeTime,
-      hasNextLevel: state.levelIndex < LEVEL_GRIDS.length - 1,
+      hasNextLevel: state.levelIndex < LEVELS.length - 1,
       score: state.lastScore,
       totalScore: state.totalScore,
     });
@@ -264,7 +244,7 @@ function render() {
     drawVictoryOverlay(ctx, width, height, {
       totalScore: state.totalScore,
       totalMoves: state.totalMoves,
-      levelsCleared: LEVEL_GRIDS.length,
+      levelsCleared: LEVELS.length,
     });
   }
 }
