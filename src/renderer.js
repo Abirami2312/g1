@@ -511,3 +511,102 @@ export function drawTimeUpOverlay(ctx, width, height, { level, totalScore = 0 })
 
   ctx.restore();
 }
+
+/**
+ * Draws the START state overlay over the board.
+ */
+export function drawStartOverlay(ctx, width, height, { level, cols, rows }) {
+  ctx.save();
+
+  ctx.fillStyle = "rgba(11, 16, 24, 0.62)";
+  ctx.fillRect(0, 0, width, height);
+
+  const cardW = Math.min(440, width - 48);
+  const cardH = 220;
+  const cardX = (width - cardW) * 0.5;
+  const cardY = (height - cardH) * 0.5;
+
+  traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "#111927";
+  ctx.fill();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "700 32px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Pipe Flow", width * 0.5, cardY + 58);
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.8)";
+  ctx.font = "15px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `Connect the source to the drain • Level ${level} (${cols}×${rows})`,
+    width * 0.5,
+    cardY + 112
+  );
+
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Click or press Enter to Start", width * 0.5, cardY + 168);
+
+  ctx.restore();
+}
+
+/**
+ * Draws the VICTORY overlay after completing the final level.
+ */
+export function drawVictoryOverlay(
+  ctx,
+  width,
+  height,
+  { totalScore = 0, totalMoves = 0, levelsCleared = 0 }
+) {
+  ctx.save();
+
+  ctx.fillStyle = "rgba(11, 16, 24, 0.64)";
+  ctx.fillRect(0, 0, width, height);
+
+  const cardW = Math.min(440, width - 48);
+  const cardH = 240;
+  const cardX = (width - cardW) * 0.5;
+  const cardY = (height - cardH) * 0.5;
+
+  traceRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "#111927";
+  ctx.fill();
+  ctx.strokeStyle = "#fbbf24";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "700 32px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Victory!", width * 0.5, cardY + 58);
+
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "600 16px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Final Score: ${totalScore}`,
+    width * 0.5,
+    cardY + 108
+  );
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
+  ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Levels: ${levelsCleared}  •  Total Moves: ${totalMoves}`,
+    width * 0.5,
+    cardY + 142
+  );
+
+  ctx.fillStyle = "rgba(230, 237, 243, 0.85)";
+  ctx.font = "14px system-ui, -apple-system, sans-serif";
+  ctx.fillText("Click or press Enter to Play Again", width * 0.5, cardY + 194);
+
+  ctx.restore();
+}

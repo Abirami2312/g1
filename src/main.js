@@ -16,12 +16,19 @@ import {
 } from "./pipe.js";
 import {
   drawLevelCompleteOverlay,
+  drawStartOverlay,
   drawTimeUpOverlay,
+  drawVictoryOverlay,
   renderBoard,
 } from "./renderer.js";
 import { calculateLevelScore, formatTimer } from "./scoring.js";
+import { GAME_STATE, createStateMachine } from "./stateMachine.js";
 
 const canvasEl = document.getElementById("game-canvas");
+const hudLevelEl = document.getElementById("hud-level");
+const hudScoreEl = document.getElementById("hud-score");
+const hudTimerEl = document.getElementById("hud-timer");
+const hudRestartEl = document.getElementById("hud-restart");
 
 const DEMO_TYPES = [
   PIPE_TYPE.STRAIGHT,
@@ -41,15 +48,47 @@ const state = {
   selectedCell: null,
   flow: null,
   moves: 0,
+  totalMoves: 0,
   levelElapsed: 0,
   timeLimit: 60,
   timeRemaining: 60,
-  levelComplete: false,
-  levelFailed: false,
   completeTime: 0,
   totalScore: 0,
   lastScore: null,
 };
+
+let lastHudSecond = -1;
+let lastHudScore = -1;
+let lastHudLevel = -1;
+
+const fsm = createStateMachine(GAME_STATE.START, () => {
+  syncHud(true);
+});
+
+function syncHud(force = false) {
+  const levelSpec = LEVEL_GRIDS[state.levelIndex];
+  const displaySecond = Math.max(0, Math.ceil(state.timeRemaining));
+
+  if (force || lastHudLevel !== levelSpec.level) {
+    lastHudLevel = levelSpec.level;
+    hudLevelEl.textContent = String(levelSpec.level);
+  }
+
+  if (force || lastHudScore !== state.totalScore) {
+    lastHudScore = state.totalScore;
+    hudScoreEl.textContent = String(state.totalScore);
+  }
+
+  if (force || lastHudSecond !== displaySecond) {
+    lastHudSecond = displaySecond;
+    hudTimerEl.textContent = formatTimer(state.timeRemaining);
+    hudTimerEl.classList.toggle("is-danger", displaySecond <= 10);
+    hudTimerEl.classList.toggle(
+      "is-warning",
+      displaySecond > 10 && displaySecond <= 20
+    );
+  }
+}
 
 function updateFlow() {
   if (!state.grid) {
@@ -77,10 +116,9 @@ function updateFlow() {
     }
   }
 
-  // Trigger level-complete state as soon as BFS reaches all required drains
-  if (!state.levelComplete && !state.levelFailed && state.flow.allDrainsFilled) {
+  // Trigger LEVEL_COMPLETE or VICTORY as soon as BFS reaches all required drains
+  if (fsm.is(GAME_STATE.PLAYING) && state.flow.allDrainsFilled) {
     const spec = LEVEL_GRIDS[state.levelIndex];
-    state.levelComplete = true;
     state.completeTime = state.levelElapsed;
     state.lastScore = calculateLevelScore({
       remainingTime: state.timeRemaining,
@@ -90,10 +128,13 @@ function updateFlow() {
       fastBonusWindow: spec.fastBonusWindow,
     });
     state.totalScore += state.lastScore.total;
+
+    const hasNextLevel = state.levelIndex < LEVEL_GRIDS.length - 1;
+    fsm.transition(hasNextLevel ? GAME_STATE.LEVEL_COMPLETE : GAME_STATE.VICTORY);
   }
 }
 
-function loadLevel(index) {
+function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
   state.levelIndex =
     ((index % LEVEL_GRIDS.length) + LEVEL_GRIDS.length) % LEVEL_GRIDS.length;
   const spec = LEVEL_GRIDS[state.levelIndex];
@@ -114,12 +155,26 @@ function loadLevel(index) {
   state.levelElapsed = 0;
   state.timeLimit = spec.timeLimit ?? 60;
   state.timeRemaining = state.timeLimit;
-  state.levelComplete = false;
-  state.levelFailed = false;
   state.completeTime = 0;
   state.lastScore = null;
   updateGridLayout();
+  fsm.reset(nextState);
   updateFlow();
+  syncHud(true);
+}
+
+function restartGame() {
+  state.totalScore = 0;
+  state.totalMoves = 0;
+  loadLevel(0, { nextState: GAME_STATE.PLAYING });
+}
+
+function restartCurrentLevel() {
+  if (fsm.is(GAME_STATE.VICTORY)) {
+    restartGame();
+    return;
+  }
+  loadLevel(state.levelIndex, { nextState: GAME_STATE.PLAYING });
 }
 
 function updateGridLayout() {
@@ -138,18 +193,19 @@ const viewport = createResponsiveCanvas(canvasEl, {
   onResize: updateGridLayout,
 });
 
-loadLevel(0);
+loadLevel(0, { nextState: GAME_STATE.START });
 
 function update(dt) {
   state.elapsed += dt;
   state.lastFrameDt = dt;
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
 
-  if (!state.levelComplete && !state.levelFailed) {
+  if (fsm.is(GAME_STATE.PLAYING)) {
     state.levelElapsed += dt;
     state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    syncHud();
     if (state.timeRemaining <= 0) {
-      state.levelFailed = true;
+      fsm.transition(GAME_STATE.GAME_OVER);
     }
   }
 
@@ -161,90 +217,36 @@ function update(dt) {
   }
 }
 
-function render(_alpha, dt) {
+function render() {
   const { ctx } = viewport;
-  const { width, height, dpr, mode } = viewport.getSize();
+  const { width, height } = viewport.getSize();
   const { layout, grid, hoveredCell, selectedCell, elapsed } = state;
+  const levelSpec = LEVEL_GRIDS[state.levelIndex];
+  const currentState = fsm.getState();
 
   renderBoard(ctx, width, height, grid, layout, {
-    hoveredCell,
-    selectedCell,
+    hoveredCell: currentState === GAME_STATE.PLAYING ? hoveredCell : null,
+    selectedCell: currentState === GAME_STATE.PLAYING ? selectedCell : null,
     elapsed,
   });
 
-  // Minimal diagnostic HUD
-  const fps = state.smoothedDt > 0 ? Math.round(1 / state.smoothedDt) : 0;
-  const displayDt = (loop.isPaused() ? 0 : dt || state.lastFrameDt) * 1000;
-  const levelSpec = LEVEL_GRIDS[state.levelIndex];
-  const hoveredPipe =
-    hoveredCell && grid ? grid.get(hoveredCell.col, hoveredCell.row) : null;
-  const hoverText = hoveredPipe
-    ? `(${hoveredCell.col},${hoveredCell.row}) ${hoveredPipe.type} ${hoveredPipe.rotation}°`
-    : "none";
-
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = "#e6edf3";
-  ctx.font = "600 18px system-ui, -apple-system, sans-serif";
-  ctx.fillText(
-    `Level ${levelSpec.level} (${levelSpec.cols}×${levelSpec.rows})  •  ${
-      loop.isPaused() ? "PAUSED" : "RUNNING"
-    }`,
-    24,
-    22
-  );
-
+  // Compact bottom hint bar
   const filledCount = state.flow ? state.flow.filledCells.length : 0;
-  const drainStatus = state.flow?.allDrainsFilled ? "CONNECTED" : "WAITING";
-
-  ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
-  ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = "rgba(230, 237, 243, 0.52)";
+  ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillText(
-    `Hover: ${hoverText}  |  Water: ${filledCount} tile${
+    `Moves: ${state.moves}/${levelSpec.parMoves}  •  Water: ${filledCount} tile${
       filledCount === 1 ? "" : "s"
-    }  |  Drain: ${drainStatus}`,
-    24,
-    52
-  );
-  ctx.fillText(
-    `Mode: ${mode}  |  ${width}×${height} (DPR ${dpr.toFixed(
-      2
-    )})  |  FPS: ${fps}  |  dt: ${displayDt.toFixed(2)} ms`,
-    24,
-    72
+    }  •  Click/Tap: Rotate  •  R: Restart  •  M: Mode`,
+    width * 0.5,
+    height - 16
   );
 
-  // Top-right live timer & score readout
-  const timerColor =
-    state.timeRemaining <= 10
-      ? "#f87171"
-      : state.timeRemaining <= 20
-        ? "#fbbf24"
-        : "#38bdf8";
-
-  ctx.textAlign = "right";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = timerColor;
-  ctx.font = "700 22px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(formatTimer(state.timeRemaining), width - 24, 20);
-
-  ctx.fillStyle = "rgba(230, 237, 243, 0.78)";
-  ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(
-    `Score: ${state.totalScore}  |  Moves: ${state.moves}/${levelSpec.parMoves}`,
-    width - 24,
-    50
-  );
-
-  ctx.textAlign = "left";
-  ctx.fillStyle = "rgba(230, 237, 243, 0.5)";
-  ctx.fillText(
-    "Click/Tap: Rotate pipe  |  1/2: Switch level  |  R: Reset  |  Space: Pause  |  M: Mode",
-    24,
-    height - 38
-  );
-
-  if (state.levelComplete) {
+  if (currentState === GAME_STATE.START) {
+    drawStartOverlay(ctx, width, height, levelSpec);
+  } else if (currentState === GAME_STATE.LEVEL_COMPLETE) {
     drawLevelCompleteOverlay(ctx, width, height, {
       level: levelSpec.level,
       moves: state.moves,
@@ -253,10 +255,16 @@ function render(_alpha, dt) {
       score: state.lastScore,
       totalScore: state.totalScore,
     });
-  } else if (state.levelFailed) {
+  } else if (currentState === GAME_STATE.GAME_OVER) {
     drawTimeUpOverlay(ctx, width, height, {
       level: levelSpec.level,
       totalScore: state.totalScore,
+    });
+  } else if (currentState === GAME_STATE.VICTORY) {
+    drawVictoryOverlay(ctx, width, height, {
+      totalScore: state.totalScore,
+      totalMoves: state.totalMoves,
+      levelsCleared: LEVEL_GRIDS.length,
     });
   }
 }
@@ -265,12 +273,30 @@ const loop = createGameLoop({
   update,
   render,
   maxDelta: 0.1,
-  // fixedStep: 1 / 60, // Uncomment to enable fixed-timestep simulation
+});
+
+function handlePrimaryAction() {
+  const currentState = fsm.getState();
+  if (currentState === GAME_STATE.START) {
+    fsm.transition(GAME_STATE.PLAYING);
+  } else if (currentState === GAME_STATE.LEVEL_COMPLETE) {
+    loadLevel(state.levelIndex + 1, { nextState: GAME_STATE.PLAYING });
+  } else if (currentState === GAME_STATE.GAME_OVER) {
+    loadLevel(state.levelIndex, { nextState: GAME_STATE.PLAYING });
+  } else if (currentState === GAME_STATE.VICTORY) {
+    restartGame();
+  }
+}
+
+hudRestartEl.addEventListener("click", () => {
+  restartCurrentLevel();
+  canvasEl.focus();
 });
 
 // Unified mouse/touch pointer-to-grid input
 canvasEl.addEventListener("pointermove", (event) => {
-  if (!state.layout) {
+  if (!state.layout || !fsm.is(GAME_STATE.PLAYING)) {
+    state.hoveredCell = null;
     return;
   }
   const hit = pointerEventToGrid(
@@ -287,12 +313,8 @@ canvasEl.addEventListener("pointerleave", () => {
 });
 
 canvasEl.addEventListener("pointerdown", (event) => {
-  if (state.levelComplete) {
-    loadLevel(state.levelIndex + 1);
-    return;
-  }
-  if (state.levelFailed) {
-    loadLevel(state.levelIndex);
+  if (!fsm.is(GAME_STATE.PLAYING)) {
+    handlePrimaryAction();
     return;
   }
   if (!state.layout || !state.grid) {
@@ -313,6 +335,7 @@ canvasEl.addEventListener("pointerdown", (event) => {
   if (pipe && !pipe.locked) {
     rotatePipe(pipe, 1);
     state.moves += 1;
+    state.totalMoves += 1;
     updateFlow();
   }
 });
@@ -321,18 +344,16 @@ window.addEventListener("keydown", (event) => {
   if (event.repeat) {
     return;
   }
-  if (state.levelComplete && (event.code === "Enter" || event.code === "Space")) {
+  if (
+    !fsm.is(GAME_STATE.PLAYING) &&
+    (event.code === "Enter" || event.code === "Space")
+  ) {
     event.preventDefault();
-    loadLevel(state.levelIndex + 1);
-    return;
-  }
-  if (state.levelFailed && (event.code === "Enter" || event.code === "Space")) {
-    event.preventDefault();
-    loadLevel(state.levelIndex);
+    handlePrimaryAction();
     return;
   }
   if (event.code === "KeyR") {
-    loadLevel(state.levelIndex);
+    restartCurrentLevel();
   } else if (event.code === "Space") {
     event.preventDefault();
     loop.togglePause();
@@ -343,9 +364,9 @@ window.addEventListener("keydown", (event) => {
         : "fixed-aspect";
     viewport.setMode(nextMode);
   } else if (event.code === "Digit1") {
-    loadLevel(0);
+    loadLevel(0, { nextState: GAME_STATE.PLAYING });
   } else if (event.code === "Digit2") {
-    loadLevel(1);
+    loadLevel(1, { nextState: GAME_STATE.PLAYING });
   }
 });
 

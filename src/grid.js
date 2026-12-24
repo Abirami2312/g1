@@ -33,7 +33,7 @@ export function computeGridLayout(
   options = {}
 ) {
   const paddingX = options.paddingX ?? 48;
-  const paddingTop = options.paddingTop ?? 112;
+  const paddingTop = options.paddingTop ?? 48;
   const paddingBottom = options.paddingBottom ?? 56;
   const gap = options.gap ?? 6;
   const maxCellSize = options.maxCellSize ?? 120;

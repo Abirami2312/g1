@@ -39,7 +39,7 @@ textarea {
   color: inherit;
 }
 
-/* Full-viewport container that centers the canvas (letterboxed or full-screen) */
+/* Full-viewport layout with HUD bar above the canvas stage */
 .game-container {
   position: fixed;
   inset: 0;
@@ -47,12 +47,104 @@ textarea {
   height: 100vh;
   height: 100dvh;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
   background-color: #0b0e14;
   touch-action: none;
+}
+
+/* Top HUD bar */
+.hud-bar {
+  flex: 0 0 auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px;
+  background-color: #0f1724;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.hud-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hud-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(230, 237, 243, 0.6);
+}
+
+.hud-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #e6edf3;
+}
+
+.hud-timer {
+  color: #38bdf8;
+  min-width: 62px;
+  text-align: center;
+}
+
+.hud-timer.is-warning {
+  color: #fbbf24;
+}
+
+.hud-timer.is-danger {
+  color: #f87171;
+}
+
+.hud-button {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 6px 14px;
+  background-color: #1e293b;
+  color: #e6edf3;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    transform 80ms ease;
+}
+
+.hud-button:hover {
+  background-color: #293548;
+  border-color: rgba(125, 211, 252, 0.65);
+}
+
+.hud-button:active {
+  transform: scale(0.97);
+}
+
+.hud-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #58a6ff;
+}
+
+/* Canvas stage fills remaining viewport below the HUD bar */
+.canvas-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #0b0e14;
 }
 
 .game-canvas {
@@ -64,4 +156,29 @@ textarea {
 
 .game-canvas:focus-visible {
   box-shadow: 0 0 0 2px #58a6ff;
+}
+
+@media (max-width: 520px) {
+  .hud-bar {
+    height: 52px;
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .hud-group {
+    gap: 12px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+  }
+
+  .hud-value {
+    font-size: 15px;
+  }
+
+  .hud-button {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
 }

@@ -11,12 +11,41 @@
   </head>
   <body>
     <main id="game-root" class="game-container">
-      <canvas
-        id="game-canvas"
-        class="game-canvas"
-        tabindex="0"
-        aria-label="Game canvas"
-      ></canvas>
+      <header id="hud-bar" class="hud-bar" aria-label="Game status">
+        <div class="hud-group">
+          <div class="hud-stat">
+            <span class="hud-label">Level</span>
+            <span id="hud-level" class="hud-value">1</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Score</span>
+            <span id="hud-score" class="hud-value">0</span>
+          </div>
+        </div>
+
+        <div class="hud-stat hud-timer-wrap">
+          <span class="hud-label">Timer</span>
+          <span id="hud-timer" class="hud-value hud-timer">01:00</span>
+        </div>
+
+        <button
+          id="hud-restart"
+          class="hud-button"
+          type="button"
+          aria-label="Restart level"
+        >
+          Restart
+        </button>
+      </header>
+
+      <div class="canvas-stage">
+        <canvas
+          id="game-canvas"
+          class="game-canvas"
+          tabindex="0"
+          aria-label="Game canvas"
+        ></canvas>
+      </div>
     </main>
     <noscript>This application requires JavaScript to run.</noscript>
     <script type="module" src="./src/main.js"></script>
