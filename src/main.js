@@ -12,6 +12,7 @@ import {
   createPipe,
   rotatePipe,
   updatePipeRotation,
+  updatePipeWater,
 } from "./pipe.js";
 import { renderBoard } from "./renderer.js";
 
@@ -41,7 +42,26 @@ function updateFlow() {
     state.flow = null;
     return;
   }
+
+  const wasFilled = new Set();
+  state.grid.forEach((pipe, col, row) => {
+    if (pipe && pipe.filled) {
+      wasFilled.add(`${col},${row}`);
+    }
+  });
+
   state.flow = computeWaterFlow(state.grid);
+
+  // Apply a short cascading delay only to newly filled tiles so water waves outward
+  for (const item of state.flow.filledCells) {
+    const key = `${item.col},${item.row}`;
+    if (!wasFilled.has(key)) {
+      const pipe = state.grid.get(item.col, item.row);
+      if (pipe) {
+        pipe.flowDelay = Math.min(0.45, item.distance * 0.055);
+      }
+    }
+  }
 }
 
 function loadLevel(index) {
@@ -89,7 +109,10 @@ function update(dt) {
   state.smoothedDt = state.smoothedDt * 0.9 + dt * 0.1;
 
   if (state.grid) {
-    state.grid.forEach((pipe) => updatePipeRotation(pipe, dt));
+    state.grid.forEach((pipe) => {
+      updatePipeRotation(pipe, dt);
+      updatePipeWater(pipe, dt);
+    });
   }
 }
 

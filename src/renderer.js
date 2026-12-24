@@ -96,13 +96,27 @@ export function drawCell(ctx, rect, options = {}) {
   ctx.stroke();
 }
 
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function lerpColor(hexA, hexB, t) {
+  const k = Math.max(0, Math.min(1, t));
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const r = Math.round(lerp((a >> 16) & 0xff, (b >> 16) & 0xff, k));
+  const g = Math.round(lerp((a >> 8) & 0xff, (b >> 8) & 0xff, k));
+  const bl = Math.round(lerp(a & 0xff, b & 0xff, k));
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
 /**
  * Draws a flanged collar where a pipe arm meets a cell edge.
  */
-function drawFlange(ctx, cx, cy, half, dir, width, filled) {
+function drawFlange(ctx, cx, cy, half, dir, width, fillProgress) {
   const flangeThickness = Math.max(4, width * 0.12);
   const flangeSpan = width * 0.36;
-  const color = filled ? "#7dd3fc" : "#94a3b8";
+  const color = lerpColor("#94a3b8", "#7dd3fc", fillProgress);
 
   ctx.fillStyle = color;
   if (dir === DIR.TOP) {
@@ -148,11 +162,21 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
   const angleDeg =
     typeof pipe.visualAngle === "number" ? pipe.visualAngle : pipe.rotation;
   const angleRad = (angleDeg * Math.PI) / 180;
+  const fillProgress =
+    typeof pipe.fillProgress === "number"
+      ? pipe.fillProgress
+      : pipe.filled
+        ? 1
+        : 0;
   const { cx, cy, width } = rect;
   const half = width * 0.5;
   const outerW = Math.max(10, width * 0.28);
   const sheenW = Math.max(6, width * 0.2);
   const innerW = Math.max(4, width * 0.12);
+
+  const outerColor = lerpColor("#475569", "#0284c7", fillProgress);
+  const sheenColor = lerpColor("#64748b", "#38bdf8", fillProgress);
+  const innerColor = lerpColor("#1e293b", "#0ea5e9", fillProgress);
 
   const dirs = [
     [DIR.TOP, 0, -half],
@@ -180,32 +204,75 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
     ctx.stroke();
   };
 
-  // Base casing, metallic sheen, and inner channel
-  strokeArms(pipe.filled ? "#0284c7" : "#475569", outerW);
-  strokeArms(pipe.filled ? "#38bdf8" : "#64748b", sheenW);
-  strokeArms(pipe.filled ? "#0ea5e9" : "#1e293b", innerW);
+  // Base casing, metallic sheen, and inner channel with smooth color shift
+  strokeArms(outerColor, outerW);
+  strokeArms(sheenColor, sheenW);
+  strokeArms(innerColor, innerW);
 
   // Center joint hub
-  ctx.fillStyle = pipe.filled ? "#0284c7" : "#475569";
+  ctx.fillStyle = outerColor;
   ctx.beginPath();
   ctx.arc(cx, cy, outerW * 0.5, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = pipe.filled ? "#38bdf8" : "#64748b";
+  ctx.fillStyle = sheenColor;
   ctx.beginPath();
   ctx.arc(cx, cy, sheenW * 0.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Inner channel cap at the hub
-  ctx.fillStyle = pipe.filled ? "#0ea5e9" : "#1e293b";
+  ctx.fillStyle = innerColor;
   ctx.beginPath();
   ctx.arc(cx, cy, innerW * 0.5, 0, Math.PI * 2);
   ctx.fill();
 
+  // Animated flowing water dashes & subtle bubble particles
+  if (fillProgress > 0.05) {
+    const dashLen = Math.max(5, width * 0.12);
+    const gapLen = Math.max(6, width * 0.14);
+    const flowSpeed = width * 0.55;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fillProgress * 1.15);
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.72)";
+    ctx.lineWidth = Math.max(2, innerW * 0.5);
+    ctx.lineCap = "round";
+    ctx.setLineDash([dashLen, gapLen]);
+    ctx.lineDashOffset = -time * flowSpeed;
+    ctx.beginPath();
+    for (const [flag, dx, dy] of dirs) {
+      if (hasPort(basePorts, flag)) {
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + dx, cy + dy);
+      }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Lightweight bubble particles traveling outward along each active arm
+    const bubbleRadius = Math.max(1.5, innerW * 0.24);
+    ctx.fillStyle = "rgba(240, 249, 255, 0.85)";
+    for (let i = 0; i < dirs.length; i += 1) {
+      const [flag, dx, dy] = dirs[i];
+      if (!hasPort(basePorts, flag)) {
+        continue;
+      }
+      for (let b = 0; b < 2; b += 1) {
+        const phase = (time * 0.85 + b * 0.5 + i * 0.23) % 1;
+        const bx = cx + dx * phase;
+        const by = cy + dy * phase;
+        ctx.beginPath();
+        ctx.arc(bx, by, bubbleRadius * (0.7 + 0.3 * Math.sin(phase * Math.PI)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   // Port edge flanges
   for (const [flag] of dirs) {
     if (hasPort(basePorts, flag)) {
-      drawFlange(ctx, cx, cy, half, flag, width, pipe.filled);
+      drawFlange(ctx, cx, cy, half, flag, width, fillProgress);
     }
   }
 
@@ -215,7 +282,7 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
   if (pipe.type === PIPE_TYPE.SOURCE) {
     drawSourceNode(ctx, cx, cy, width, time);
   } else if (pipe.type === PIPE_TYPE.DRAIN) {
-    drawDrainNode(ctx, cx, cy, width, pipe.filled);
+    drawDrainNode(ctx, cx, cy, width, fillProgress > 0.6);
   }
 }
 

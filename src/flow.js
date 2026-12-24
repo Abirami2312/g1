@@ -24,6 +24,7 @@ export function computeWaterFlow(grid) {
       return;
     }
     pipe.filled = false;
+    pipe.flowDistance = Infinity;
     if (pipe.type === PIPE_TYPE.SOURCE) {
       sources.push({ col, row });
     } else if (pipe.type === PIPE_TYPE.DRAIN) {
@@ -43,6 +44,7 @@ export function computeWaterFlow(grid) {
     }
     visited.add(key);
     startPipe.filled = true;
+    startPipe.flowDistance = 0;
     distances.set(key, 0);
     filledCells.push({ col: source.col, row: source.row, distance: 0 });
     queue.push({ col: source.col, row: source.row, distance: 0 });
@@ -78,6 +80,7 @@ export function computeWaterFlow(grid) {
         const nextDistance = current.distance + 1;
         visited.add(nextKey);
         neighbor.filled = true;
+        neighbor.flowDistance = nextDistance;
         distances.set(nextKey, nextDistance);
         filledCells.push({ col: nextCol, row: nextRow, distance: nextDistance });
 

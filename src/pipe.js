@@ -89,6 +89,7 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
   }
 
   const normalized = normalizeRotation(rotation);
+  const filled = Boolean(options.filled);
 
   return {
     type,
@@ -96,7 +97,10 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
     visualAngle: normalized,
     targetAngle: normalized,
     locked: Boolean(options.locked),
-    filled: Boolean(options.filled),
+    filled,
+    fillProgress: filled ? 1 : 0,
+    flowDelay: 0,
+    flowDistance: filled ? 0 : Infinity,
   };
 }
 
@@ -146,6 +150,37 @@ export function updatePipeRotation(pipe, dt, speed = 18) {
   }
   const factor = 1 - Math.exp(-speed * dt);
   pipe.visualAngle += diff * factor;
+}
+
+/**
+ * Smoothly animates a pipe's `fillProgress` (0..1) toward its logical
+ * `filled` state, respecting any cascading `flowDelay` from the source.
+ */
+export function updatePipeWater(pipe, dt, fillSpeed = 7, drainSpeed = 9) {
+  if (!pipe) {
+    return;
+  }
+
+  if (pipe.filled) {
+    if (pipe.flowDelay > 0) {
+      pipe.flowDelay = Math.max(0, pipe.flowDelay - dt);
+      return;
+    }
+    const target = 1;
+    const diff = target - pipe.fillProgress;
+    if (diff <= 0.005) {
+      pipe.fillProgress = target;
+      return;
+    }
+    pipe.fillProgress += diff * (1 - Math.exp(-fillSpeed * dt));
+  } else {
+    pipe.flowDelay = 0;
+    if (pipe.fillProgress <= 0.005) {
+      pipe.fillProgress = 0;
+      return;
+    }
+    pipe.fillProgress *= Math.exp(-drainSpeed * dt);
+  }
 }
 
 /**
