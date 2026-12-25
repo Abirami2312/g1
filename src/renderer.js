@@ -743,15 +743,16 @@ export function drawVictoryOverlay(
   ctx,
   width,
   height,
-  { totalScore = 0, totalMoves = 0, levelsCleared = 0 }
+  { totalScore = 0, totalMoves = 0, levelsCleared = 0, levelScores = [] }
 ) {
   ctx.save();
 
   ctx.fillStyle = "rgba(11, 16, 24, 0.64)";
   ctx.fillRect(0, 0, width, height);
 
-  const cardW = Math.min(440, width - 48);
-  const cardH = 240;
+  const extraRows = levelScores.length;
+  const cardW = Math.min(460, width - 48);
+  const cardH = Math.max(250, 210 + extraRows * 24);
   const cardX = (width - cardW) * 0.5;
   const cardY = (height - cardH) * 0.5;
 
@@ -767,27 +768,46 @@ export function drawVictoryOverlay(
 
   ctx.fillStyle = "#fbbf24";
   ctx.font = "700 32px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Victory!", width * 0.5, cardY + 58);
-
-  ctx.fillStyle = "#e6edf3";
-  ctx.font = "600 16px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(
-    `Final Score: ${totalScore}`,
-    width * 0.5,
-    cardY + 108
-  );
+  ctx.fillText("Victory!", width * 0.5, cardY + 48);
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.72)";
   ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillText(
-    `Levels: ${levelsCleared}  •  Total Moves: ${totalMoves}`,
+    `Levels Cleared: ${levelsCleared}  •  Total Moves: ${totalMoves}`,
     width * 0.5,
-    cardY + 142
+    cardY + 86
+  );
+
+  // Per-level score breakdown
+  if (extraRows > 0) {
+    ctx.font = "14px ui-monospace, SFMono-Regular, Menlo, monospace";
+    levelScores.forEach((entry, i) => {
+      const y = cardY + 120 + i * 24;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(230, 237, 243, 0.78)";
+      ctx.fillText(
+        `Level ${entry.level} (${entry.moves}m, ${entry.timeSeconds.toFixed(1)}s)`,
+        cardX + 44,
+        y
+      );
+      ctx.textAlign = "right";
+      ctx.fillStyle = entry.fastBonus > 0 ? "#fbbf24" : "#e6edf3";
+      ctx.fillText(`+${entry.total} pts`, cardX + cardW - 44, y);
+    });
+  }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "700 20px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(
+    `Final Score: ${totalScore}`,
+    width * 0.5,
+    cardY + cardH - 72
   );
 
   ctx.fillStyle = "rgba(230, 237, 243, 0.85)";
   ctx.font = "14px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Click or press Enter to Play Again", width * 0.5, cardY + 194);
+  ctx.fillText("Click or press Enter to Play Again", width * 0.5, cardY + cardH - 32);
 
   ctx.restore();
 }

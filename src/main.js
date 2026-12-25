@@ -57,6 +57,7 @@ const state = {
   completeTime: 0,
   totalScore: 0,
   lastScore: null,
+  levelScores: [],
 };
 
 let lastHudSecond = -1;
@@ -155,7 +156,16 @@ function updateFlow({ silent = false } = {}) {
       parMoves: spec.parMoves,
       fastBonusWindow: spec.fastBonusWindow,
     });
-    state.totalScore += state.lastScore.total;
+    state.levelScores[state.levelIndex] = {
+      level: spec.level,
+      moves: state.moves,
+      timeSeconds: state.completeTime,
+      ...state.lastScore,
+    };
+    state.totalScore = state.levelScores.reduce(
+      (sum, entry) => sum + (entry ? entry.total : 0),
+      0
+    );
 
     if (!silent) {
       sfx.playWin();
@@ -191,6 +201,7 @@ function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
 function restartGame() {
   state.totalScore = 0;
   state.totalMoves = 0;
+  state.levelScores = [];
   loadLevel(0, { nextState: GAME_STATE.PLAYING });
 }
 
@@ -303,6 +314,7 @@ function render() {
       totalScore: state.totalScore,
       totalMoves: state.totalMoves,
       levelsCleared: LEVELS.length,
+      levelScores: state.levelScores.filter(Boolean),
     });
   }
 }
