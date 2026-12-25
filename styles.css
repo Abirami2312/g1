@@ -132,6 +132,7 @@ textarea {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background-color 120ms ease, border-color 120ms ease,
     transform 80ms ease;
 }

@@ -192,6 +192,7 @@ function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
   state.timeRemaining = state.timeLimit;
   state.completeTime = 0;
   state.lastScore = null;
+  state.flow = null;
   updateGridLayout();
   fsm.reset(nextState);
   updateFlow({ silent: true });
@@ -363,6 +364,10 @@ canvasEl.addEventListener("pointerleave", () => {
 });
 
 canvasEl.addEventListener("pointerdown", (event) => {
+  if (event.button !== undefined && event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
   if (!fsm.is(GAME_STATE.PLAYING)) {
     handlePrimaryAction();
     return;
