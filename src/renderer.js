@@ -16,50 +16,80 @@ function traceRoundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
+let bgCacheCanvas = null;
+let bgCacheKey = "";
+
 /**
- * Draws the full background canvas and framed game board.
+ * Draws the full background canvas and framed game board, caching the
+ * expensive radial gradient and drop shadow onto an offscreen canvas keyed
+ * by viewport and board geometry.
  */
 export function drawBackgroundBoard(ctx, width, height, layout) {
-  // Backdrop gradient
-  const bg = ctx.createRadialGradient(
-    width * 0.5,
-    height * 0.45,
-    Math.min(width, height) * 0.1,
-    width * 0.5,
-    height * 0.5,
-    Math.max(width, height) * 0.72
-  );
-  bg.addColorStop(0, "#172030");
-  bg.addColorStop(1, "#0b1018");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
+  const key = layout
+    ? `${width}x${height}:${layout.originX},${layout.originY},${layout.boardWidth},${layout.boardHeight},${layout.cellSize}`
+    : `${width}x${height}:none`;
 
-  if (!layout) {
+  if (
+    typeof document !== "undefined" &&
+    (bgCacheCanvas === null || bgCacheKey !== key)
+  ) {
+    if (!bgCacheCanvas) {
+      bgCacheCanvas = document.createElement("canvas");
+    }
+    bgCacheCanvas.width = Math.max(1, Math.round(width));
+    bgCacheCanvas.height = Math.max(1, Math.round(height));
+    const bctx = bgCacheCanvas.getContext("2d");
+
+    if (bctx) {
+      const bg = bctx.createRadialGradient(
+        width * 0.5,
+        height * 0.45,
+        Math.min(width, height) * 0.1,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.72
+      );
+      bg.addColorStop(0, "#172030");
+      bg.addColorStop(1, "#0b1018");
+      bctx.fillStyle = bg;
+      bctx.fillRect(0, 0, width, height);
+
+      if (layout) {
+        const pad = Math.max(12, Math.floor(layout.cellSize * 0.18));
+        const boardX = layout.originX - pad;
+        const boardY = layout.originY - pad;
+        const boardW = layout.boardWidth + pad * 2;
+        const boardH = layout.boardHeight + pad * 2;
+        const radius = Math.max(10, Math.floor(layout.cellSize * 0.16));
+
+        // Soft board shadow
+        bctx.save();
+        bctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+        bctx.shadowBlur = 24;
+        bctx.shadowOffsetY = 8;
+        traceRoundedRect(bctx, boardX, boardY, boardW, boardH, radius);
+        bctx.fillStyle = "#0f1724";
+        bctx.fill();
+        bctx.restore();
+
+        // Board frame border
+        traceRoundedRect(bctx, boardX, boardY, boardW, boardH, radius);
+        bctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        bctx.lineWidth = 2;
+        bctx.stroke();
+      }
+      bgCacheKey = key;
+    }
+  }
+
+  if (bgCacheCanvas && bgCacheKey === key) {
+    ctx.drawImage(bgCacheCanvas, 0, 0, width, height);
     return;
   }
 
-  const pad = Math.max(12, Math.floor(layout.cellSize * 0.18));
-  const boardX = layout.originX - pad;
-  const boardY = layout.originY - pad;
-  const boardW = layout.boardWidth + pad * 2;
-  const boardH = layout.boardHeight + pad * 2;
-  const radius = Math.max(10, Math.floor(layout.cellSize * 0.16));
-
-  // Soft board shadow
-  ctx.save();
-  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 8;
-  traceRoundedRect(ctx, boardX, boardY, boardW, boardH, radius);
-  ctx.fillStyle = "#0f1724";
-  ctx.fill();
-  ctx.restore();
-
-  // Board frame border
-  traceRoundedRect(ctx, boardX, boardY, boardW, boardH, radius);
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Fallback direct fill if offscreen canvas is unavailable
+  ctx.fillStyle = "#111722";
+  ctx.fillRect(0, 0, width, height);
 }
 
 /**
