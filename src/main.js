@@ -25,6 +25,8 @@ import { GAME_STATE, createStateMachine } from "./stateMachine.js";
 const canvasEl = document.getElementById("game-canvas");
 const hudLevelEl = document.getElementById("hud-level");
 const hudScoreEl = document.getElementById("hud-score");
+const hudMovesWrapEl = document.getElementById("hud-moves-wrap");
+const hudMovesEl = document.getElementById("hud-moves");
 const hudTimerEl = document.getElementById("hud-timer");
 const hudRestartEl = document.getElementById("hud-restart");
 
@@ -40,6 +42,9 @@ const state = {
   flow: null,
   moves: 0,
   totalMoves: 0,
+  moveLimit: null,
+  movesRemaining: null,
+  gameOverReason: null,
   levelElapsed: 0,
   timeLimit: 60,
   timeRemaining: 60,
@@ -51,6 +56,7 @@ const state = {
 let lastHudSecond = -1;
 let lastHudScore = -1;
 let lastHudLevel = -1;
+let lastHudMoves = null;
 
 const fsm = createStateMachine(GAME_STATE.START, () => {
   syncHud(true);
@@ -78,6 +84,20 @@ function syncHud(force = false) {
       "is-warning",
       displaySecond > 10 && displaySecond <= 20
     );
+  }
+
+  const hasMoveLimit = state.moveLimit !== null;
+  if (force || lastHudMoves !== state.movesRemaining) {
+    lastHudMoves = state.movesRemaining;
+    hudMovesWrapEl.hidden = !hasMoveLimit;
+    if (hasMoveLimit) {
+      hudMovesEl.textContent = String(state.movesRemaining);
+      hudMovesEl.classList.toggle("is-danger", state.movesRemaining <= 2);
+      hudMovesEl.classList.toggle(
+        "is-warning",
+        state.movesRemaining > 2 && state.movesRemaining <= 4
+      );
+    }
   }
 }
 
@@ -133,6 +153,9 @@ function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
   state.hoveredCell = null;
   state.selectedCell = null;
   state.moves = 0;
+  state.moveLimit = typeof spec.moveLimit === "number" ? spec.moveLimit : null;
+  state.movesRemaining = state.moveLimit;
+  state.gameOverReason = null;
   state.levelElapsed = 0;
   state.timeLimit = spec.timeLimit ?? 60;
   state.timeRemaining = state.timeLimit;
@@ -186,6 +209,7 @@ function update(dt) {
     state.timeRemaining = Math.max(0, state.timeRemaining - dt);
     syncHud();
     if (state.timeRemaining <= 0) {
+      state.gameOverReason = "timeout";
       fsm.transition(GAME_STATE.GAME_OVER);
     }
   }
@@ -221,8 +245,12 @@ function render() {
   ctx.textBaseline = "bottom";
   ctx.fillStyle = "rgba(230, 237, 243, 0.52)";
   ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const moveLabel =
+    state.moveLimit !== null
+      ? `Moves Left: ${state.movesRemaining}/${state.moveLimit}`
+      : `Moves: ${state.moves}/${levelSpec.parMoves}`;
   ctx.fillText(
-    `Moves: ${state.moves}/${levelSpec.parMoves}  •  Water: ${filledCount} tile${
+    `${moveLabel}  •  Water: ${filledCount} tile${
       filledCount === 1 ? "" : "s"
     }  •  Click/Tap: Rotate  •  R: Restart  •  M: Mode`,
     width * 0.5,
@@ -244,6 +272,7 @@ function render() {
     drawTimeUpOverlay(ctx, width, height, {
       level: levelSpec.level,
       totalScore: state.totalScore,
+      reason: state.gameOverReason ?? "timeout",
     });
   } else if (currentState === GAME_STATE.VICTORY) {
     drawVictoryOverlay(ctx, width, height, {
@@ -321,7 +350,21 @@ canvasEl.addEventListener("pointerdown", (event) => {
     rotatePipe(pipe, 1);
     state.moves += 1;
     state.totalMoves += 1;
+    if (state.moveLimit !== null) {
+      state.movesRemaining = Math.max(0, state.movesRemaining - 1);
+    }
     updateFlow();
+    syncHud();
+
+    // Only trigger GAME_OVER if the final move did not complete the route
+    if (
+      fsm.is(GAME_STATE.PLAYING) &&
+      state.moveLimit !== null &&
+      state.movesRemaining <= 0
+    ) {
+      state.gameOverReason = "moves";
+      fsm.transition(GAME_STATE.GAME_OVER);
+    }
   }
 });
 

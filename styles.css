@@ -108,6 +108,20 @@ textarea {
   color: #f87171;
 }
 
+.hud-moves {
+  color: #a78bfa;
+  min-width: 28px;
+  text-align: center;
+}
+
+.hud-moves.is-warning {
+  color: #fbbf24;
+}
+
+.hud-moves.is-danger {
+  color: #f87171;
+}
+
 .hud-button {
   appearance: none;
   border: 1px solid rgba(148, 163, 184, 0.35);

@@ -557,9 +557,14 @@ export function drawLevelCompleteOverlay(
 }
 
 /**
- * Draws a centered timeout overlay card when the countdown reaches zero.
+ * Draws a centered game-over overlay card when the timer or move budget hits zero.
  */
-export function drawTimeUpOverlay(ctx, width, height, { level, totalScore = 0 }) {
+export function drawTimeUpOverlay(
+  ctx,
+  width,
+  height,
+  { level, totalScore = 0, reason = "timeout" }
+) {
   ctx.save();
 
   ctx.fillStyle = "rgba(11, 16, 24, 0.62)";
@@ -582,7 +587,11 @@ export function drawTimeUpOverlay(ctx, width, height, { level, totalScore = 0 })
 
   ctx.fillStyle = "#f87171";
   ctx.font = "700 28px system-ui, -apple-system, sans-serif";
-  ctx.fillText("Time's Up!", width * 0.5, cardY + 56);
+  ctx.fillText(
+    reason === "moves" ? "Out of Moves!" : "Time's Up!",
+    width * 0.5,
+    cardY + 56
+  );
 
   ctx.fillStyle = "#e6edf3";
   ctx.font = "500 15px ui-monospace, SFMono-Regular, Menlo, monospace";

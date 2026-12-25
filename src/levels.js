@@ -53,6 +53,7 @@ export const LEVELS = Object.freeze([
     rows: 6,
     timeLimit: 90,
     parMoves: 10,
+    moveLimit: 12,
     fastBonusWindow: 40,
     build() {
       const grid = createTileGrid(6, 6, () => createPipe(PIPE_TYPE.EMPTY, 0));
