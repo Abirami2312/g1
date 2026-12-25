@@ -42,6 +42,8 @@ export const PIPE_TYPE = Object.freeze({
   CROSS: "cross",
   SOURCE: "source",
   DRAIN: "drain",
+  VALVE: "valve",
+  GATE: "gate",
 });
 
 /**
@@ -55,6 +57,8 @@ export const BASE_PORTS = Object.freeze({
   [PIPE_TYPE.CROSS]: DIR.TOP | DIR.RIGHT | DIR.BOTTOM | DIR.LEFT,
   [PIPE_TYPE.SOURCE]: DIR.RIGHT,
   [PIPE_TYPE.DRAIN]: DIR.LEFT,
+  [PIPE_TYPE.VALVE]: DIR.LEFT,
+  [PIPE_TYPE.GATE]: DIR.TOP | DIR.BOTTOM,
 });
 
 /**
@@ -101,6 +105,8 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
     fillProgress: filled ? 1 : 0,
     flowDelay: 0,
     flowDistance: filled ? 0 : Infinity,
+    channel: options.channel ?? null,
+    open: type === PIPE_TYPE.GATE ? Boolean(options.open) : true,
   };
 }
 

@@ -5,91 +5,148 @@ import { DIR_LIST, DIR_OFFSET, PIPE_TYPE, arePipesConnected } from "./pipe.js";
  * to mark every connected pipe actively receiving water based on matching
  * adjacent ports.
  *
- * Updates `pipe.filled` in place and returns flow summary metadata.
+ * Also supports environmental switch tiles:
+ * - `VALVE`: When reached by water, activates its `channel`.
+ * - `GATE`: Blocks water flow while closed; opens automatically once a
+ *   matching `VALVE` on the same `channel` is pressurized.
+ *
+ * Re-runs BFS if a new valve channel opens during a pass so water immediately
+ * propagates through newly opened gates.
  */
 export function computeWaterFlow(grid) {
-  const queue = [];
-  const visited = new Set();
-  const distances = new Map();
-  const filledCells = [];
   const sources = [];
   const drains = [];
-  const reachedDrains = [];
-
+  const valves = [];
+  const gates = [];
   const keyOf = (col, row) => `${col},${row}`;
 
-  // Reset all pipes and collect source / drain coordinates
+  // Collect special tiles once
   grid.forEach((pipe, col, row) => {
     if (!pipe) {
       return;
     }
-    pipe.filled = false;
-    pipe.flowDistance = Infinity;
     if (pipe.type === PIPE_TYPE.SOURCE) {
       sources.push({ col, row });
     } else if (pipe.type === PIPE_TYPE.DRAIN) {
       drains.push({ col, row });
+    } else if (pipe.type === PIPE_TYPE.VALVE) {
+      valves.push({ col, row, channel: pipe.channel ?? "default" });
+    } else if (pipe.type === PIPE_TYPE.GATE) {
+      gates.push({ col, row, channel: pipe.channel ?? "default" });
     }
   });
 
-  // Seed BFS queue with every source tile
-  for (const source of sources) {
-    const startPipe = grid.get(source.col, source.row);
-    if (!startPipe) {
-      continue;
+  const openChannels = new Set();
+  let visited = new Set();
+  let distances = new Map();
+  let filledCells = [];
+  let reachedDrains = [];
+  let activatedValves = [];
+
+  const maxPasses = valves.length + 1;
+
+  for (let pass = 0; pass < maxPasses; pass += 1) {
+    const queue = [];
+    visited = new Set();
+    distances = new Map();
+    filledCells = [];
+    reachedDrains = [];
+    activatedValves = [];
+
+    // Reset fill state and apply currently open gate channels
+    grid.forEach((pipe) => {
+      if (!pipe) {
+        return;
+      }
+      pipe.filled = false;
+      pipe.flowDistance = Infinity;
+      if (pipe.type === PIPE_TYPE.GATE) {
+        pipe.open = openChannels.has(pipe.channel ?? "default");
+      }
+    });
+
+    // Seed BFS queue with every source tile
+    for (const source of sources) {
+      const startPipe = grid.get(source.col, source.row);
+      if (!startPipe) {
+        continue;
+      }
+      const key = keyOf(source.col, source.row);
+      if (visited.has(key)) {
+        continue;
+      }
+      visited.add(key);
+      startPipe.filled = true;
+      startPipe.flowDistance = 0;
+      distances.set(key, 0);
+      filledCells.push({ col: source.col, row: source.row, distance: 0 });
+      queue.push({ col: source.col, row: source.row, distance: 0 });
     }
-    const key = keyOf(source.col, source.row);
-    if (visited.has(key)) {
-      continue;
-    }
-    visited.add(key);
-    startPipe.filled = true;
-    startPipe.flowDistance = 0;
-    distances.set(key, 0);
-    filledCells.push({ col: source.col, row: source.row, distance: 0 });
-    queue.push({ col: source.col, row: source.row, distance: 0 });
-  }
 
-  // Standard FIFO BFS traversal
-  let head = 0;
-  while (head < queue.length) {
-    const current = queue[head];
-    head += 1;
+    let channelOpened = false;
+    let head = 0;
 
-    const currentPipe = grid.get(current.col, current.row);
-    if (!currentPipe) {
-      continue;
-    }
+    while (head < queue.length) {
+      const current = queue[head];
+      head += 1;
 
-    for (const dir of DIR_LIST) {
-      const { dx, dy } = DIR_OFFSET[dir];
-      const nextCol = current.col + dx;
-      const nextRow = current.row + dy;
-      const neighbor = grid.get(nextCol, nextRow);
-
-      if (!neighbor || neighbor.type === PIPE_TYPE.EMPTY) {
+      const currentPipe = grid.get(current.col, current.row);
+      if (!currentPipe) {
         continue;
       }
 
-      const nextKey = keyOf(nextCol, nextRow);
-      if (visited.has(nextKey)) {
-        continue;
-      }
+      for (const dir of DIR_LIST) {
+        const { dx, dy } = DIR_OFFSET[dir];
+        const nextCol = current.col + dx;
+        const nextRow = current.row + dy;
+        const neighbor = grid.get(nextCol, nextRow);
 
-      if (arePipesConnected(currentPipe, dir, neighbor)) {
-        const nextDistance = current.distance + 1;
-        visited.add(nextKey);
-        neighbor.filled = true;
-        neighbor.flowDistance = nextDistance;
-        distances.set(nextKey, nextDistance);
-        filledCells.push({ col: nextCol, row: nextRow, distance: nextDistance });
-
-        if (neighbor.type === PIPE_TYPE.DRAIN) {
-          reachedDrains.push({ col: nextCol, row: nextRow });
+        if (!neighbor || neighbor.type === PIPE_TYPE.EMPTY) {
+          continue;
         }
 
-        queue.push({ col: nextCol, row: nextRow, distance: nextDistance });
+        // Closed gates block water traversal
+        if (neighbor.type === PIPE_TYPE.GATE && !neighbor.open) {
+          continue;
+        }
+
+        const nextKey = keyOf(nextCol, nextRow);
+        if (visited.has(nextKey)) {
+          continue;
+        }
+
+        if (arePipesConnected(currentPipe, dir, neighbor)) {
+          const nextDistance = current.distance + 1;
+          visited.add(nextKey);
+          neighbor.filled = true;
+          neighbor.flowDistance = nextDistance;
+          distances.set(nextKey, nextDistance);
+          filledCells.push({
+            col: nextCol,
+            row: nextRow,
+            distance: nextDistance,
+          });
+
+          if (neighbor.type === PIPE_TYPE.DRAIN) {
+            reachedDrains.push({ col: nextCol, row: nextRow });
+          }
+
+          if (neighbor.type === PIPE_TYPE.VALVE) {
+            const channel = neighbor.channel ?? "default";
+            activatedValves.push({ col: nextCol, row: nextRow, channel });
+            if (!openChannels.has(channel)) {
+              openChannels.add(channel);
+              channelOpened = true;
+            }
+          }
+
+          queue.push({ col: nextCol, row: nextRow, distance: nextDistance });
+        }
       }
+    }
+
+    if (!channelOpened) {
+      break;
     }
   }
 
@@ -97,6 +154,10 @@ export function computeWaterFlow(grid) {
     filledCells,
     sources,
     drains,
+    valves,
+    gates,
+    openChannels,
+    activatedValves,
     reachedDrains,
     allDrainsFilled: drains.length > 0 && reachedDrains.length === drains.length,
     distances,
