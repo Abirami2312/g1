@@ -196,8 +196,14 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
     [DIR.LEFT, -half, 0],
   ];
 
+  const popScale =
+    typeof pipe.popScale === "number" ? pipe.popScale : 1;
+
   ctx.save();
   ctx.translate(cx, cy);
+  if (popScale !== 1) {
+    ctx.scale(popScale, popScale);
+  }
   ctx.rotate(angleRad);
   ctx.translate(-cx, -cy);
 

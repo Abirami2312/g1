@@ -1,3 +1,4 @@
+import { createSoundEffects } from "./audio.js";
 import { createResponsiveCanvas } from "./canvas.js";
 import { computeWaterFlow } from "./flow.js";
 import { createGameLoop } from "./gameLoop.js";
@@ -8,7 +9,9 @@ import {
 import { LEVELS } from "./levels.js";
 import {
   rotatePipe,
+  triggerPipePop,
   triggerPipeShake,
+  updatePipePop,
   updatePipeRotation,
   updatePipeShake,
   updatePipeWater,
@@ -31,6 +34,7 @@ const hudMovesWrapEl = document.getElementById("hud-moves-wrap");
 const hudMovesEl = document.getElementById("hud-moves");
 const hudTimerEl = document.getElementById("hud-timer");
 const hudRestartEl = document.getElementById("hud-restart");
+const sfx = createSoundEffects();
 
 const state = {
   elapsed: 0,
@@ -103,13 +107,14 @@ function syncHud(force = false) {
   }
 }
 
-function updateFlow() {
+function updateFlow({ silent = false } = {}) {
   if (!state.grid) {
     state.flow = null;
     return;
   }
 
   const wasFilled = new Set();
+  const prevChannels = state.flow ? state.flow.openChannels : new Set();
   state.grid.forEach((pipe, col, row) => {
     if (pipe && pipe.filled) {
       wasFilled.add(`${col},${row}`);
@@ -117,6 +122,16 @@ function updateFlow() {
   });
 
   state.flow = computeWaterFlow(state.grid);
+
+  // Trigger valve hiss if any switch channel just opened
+  if (!silent && state.flow.openChannels) {
+    for (const channel of state.flow.openChannels) {
+      if (!prevChannels.has(channel)) {
+        sfx.playValveHiss();
+        break;
+      }
+    }
+  }
 
   // Apply a short cascading delay only to newly filled tiles so water waves outward
   for (const item of state.flow.filledCells) {
@@ -142,6 +157,10 @@ function updateFlow() {
     });
     state.totalScore += state.lastScore.total;
 
+    if (!silent) {
+      sfx.playWin();
+    }
+
     const hasNextLevel = state.levelIndex < LEVELS.length - 1;
     fsm.transition(hasNextLevel ? GAME_STATE.LEVEL_COMPLETE : GAME_STATE.VICTORY);
   }
@@ -165,7 +184,7 @@ function loadLevel(index, { nextState = GAME_STATE.PLAYING } = {}) {
   state.lastScore = null;
   updateGridLayout();
   fsm.reset(nextState);
-  updateFlow();
+  updateFlow({ silent: true });
   syncHud(true);
 }
 
@@ -212,6 +231,7 @@ function update(dt) {
     syncHud();
     if (state.timeRemaining <= 0) {
       state.gameOverReason = "timeout";
+      sfx.playLose();
       fsm.transition(GAME_STATE.GAME_OVER);
     }
   }
@@ -221,6 +241,7 @@ function update(dt) {
       updatePipeRotation(pipe, dt);
       updatePipeWater(pipe, dt);
       updatePipeShake(pipe, dt);
+      updatePipePop(pipe, dt);
     });
   }
 }
@@ -350,11 +371,15 @@ canvasEl.addEventListener("pointerdown", (event) => {
   state.selectedCell = { col: hit.col, row: hit.row };
   const pipe = state.grid.get(hit.col, hit.row);
   if (pipe) {
+    sfx.unlock();
     if (pipe.locked) {
       triggerPipeShake(pipe);
+      sfx.playLocked();
       return;
     }
     rotatePipe(pipe, 1);
+    triggerPipePop(pipe, 1.1);
+    sfx.playRotate();
     state.moves += 1;
     state.totalMoves += 1;
     if (state.moveLimit !== null) {
@@ -370,6 +395,7 @@ canvasEl.addEventListener("pointerdown", (event) => {
       state.movesRemaining <= 0
     ) {
       state.gameOverReason = "moves";
+      sfx.playLose();
       fsm.transition(GAME_STATE.GAME_OVER);
     }
   }

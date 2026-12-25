@@ -110,6 +110,7 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
     leaks: [],
     shakeTimer: 0,
     shakeDuration: 0.24,
+    popScale: 1,
   };
 }
 
@@ -212,6 +213,31 @@ export function updatePipeShake(pipe, dt) {
     return;
   }
   pipe.shakeTimer = Math.max(0, pipe.shakeTimer - dt);
+}
+
+/**
+ * Triggers a subtle scale-pop bounce on click/rotation.
+ */
+export function triggerPipePop(pipe, peak = 1.1) {
+  if (!pipe) {
+    return;
+  }
+  pipe.popScale = peak;
+}
+
+/**
+ * Smoothly eases `popScale` back to 1.
+ */
+export function updatePipePop(pipe, dt, speed = 18) {
+  if (!pipe) {
+    return;
+  }
+  const diff = 1 - pipe.popScale;
+  if (Math.abs(diff) <= 0.002) {
+    pipe.popScale = 1;
+    return;
+  }
+  pipe.popScale += diff * (1 - Math.exp(-speed * dt));
 }
 
 /**
