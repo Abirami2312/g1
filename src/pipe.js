@@ -107,6 +107,9 @@ export function createPipe(type = PIPE_TYPE.EMPTY, rotation = 0, options = {}) {
     flowDistance: filled ? 0 : Infinity,
     channel: options.channel ?? null,
     open: type === PIPE_TYPE.GATE ? Boolean(options.open) : true,
+    leaks: [],
+    shakeTimer: 0,
+    shakeDuration: 0.24,
   };
 }
 
@@ -187,6 +190,28 @@ export function updatePipeWater(pipe, dt, fillSpeed = 7, drainSpeed = 9) {
     }
     pipe.fillProgress *= Math.exp(-drainSpeed * dt);
   }
+}
+
+/**
+ * Triggers a brief horizontal shake animation on a tile (e.g., when a locked
+ * tile rejects a rotation attempt).
+ */
+export function triggerPipeShake(pipe, duration = 0.24) {
+  if (!pipe) {
+    return;
+  }
+  pipe.shakeDuration = duration;
+  pipe.shakeTimer = duration;
+}
+
+/**
+ * Advances a pipe's shake rejection timer.
+ */
+export function updatePipeShake(pipe, dt) {
+  if (!pipe || pipe.shakeTimer <= 0) {
+    return;
+  }
+  pipe.shakeTimer = Math.max(0, pipe.shakeTimer - dt);
 }
 
 /**

@@ -1,4 +1,12 @@
-import { DIR_LIST, DIR_OFFSET, PIPE_TYPE, arePipesConnected } from "./pipe.js";
+import {
+  DIR_LIST,
+  DIR_OFFSET,
+  OPPOSITE_DIR,
+  PIPE_TYPE,
+  arePipesConnected,
+  getPipePorts,
+  hasPort,
+} from "./pipe.js";
 
 /**
  * Runs a Breadth-First Search (BFS) starting from all source tiles on the grid
@@ -60,6 +68,7 @@ export function computeWaterFlow(grid) {
       }
       pipe.filled = false;
       pipe.flowDistance = Infinity;
+      pipe.leaks = [];
       if (pipe.type === PIPE_TYPE.GATE) {
         pipe.open = openChannels.has(pipe.channel ?? "default");
       }
@@ -150,6 +159,36 @@ export function computeWaterFlow(grid) {
     }
   }
 
+  // Detect open mismatched/unconnected ports on filled pipes for leak feedback
+  let leakCount = 0;
+  grid.forEach((pipe, col, row) => {
+    if (!pipe || !pipe.filled || pipe.type === PIPE_TYPE.EMPTY) {
+      return;
+    }
+    const ports = getPipePorts(pipe);
+    const leaks = [];
+    for (const dir of DIR_LIST) {
+      if (!hasPort(ports, dir)) {
+        continue;
+      }
+      const { dx, dy } = DIR_OFFSET[dir];
+      const neighbor = grid.get(col + dx, row + dy);
+      const isClosedGate =
+        neighbor && neighbor.type === PIPE_TYPE.GATE && !neighbor.open;
+      const connected =
+        neighbor &&
+        neighbor.type !== PIPE_TYPE.EMPTY &&
+        !isClosedGate &&
+        hasPort(getPipePorts(neighbor), OPPOSITE_DIR[dir]);
+
+      if (!connected) {
+        leaks.push(dir);
+        leakCount += 1;
+      }
+    }
+    pipe.leaks = leaks;
+  });
+
   return {
     filledCells,
     sources,
@@ -159,6 +198,7 @@ export function computeWaterFlow(grid) {
     openChannels,
     activatedValves,
     reachedDrains,
+    leakCount,
     allDrainsFilled: drains.length > 0 && reachedDrains.length === drains.length,
     distances,
   };

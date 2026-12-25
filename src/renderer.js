@@ -168,11 +168,22 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
       : pipe.filled
         ? 1
         : 0;
-  const { cx, cy, width } = rect;
+  const { width } = rect;
   const half = width * 0.5;
   const outerW = Math.max(10, width * 0.28);
   const sheenW = Math.max(6, width * 0.2);
   const innerW = Math.max(4, width * 0.12);
+
+  // Brief horizontal shake offset when a locked tile rejects rotation
+  let shakeOffsetX = 0;
+  if (pipe.shakeTimer > 0 && pipe.shakeDuration > 0) {
+    const progress = 1 - pipe.shakeTimer / pipe.shakeDuration;
+    const decay = 1 - progress;
+    shakeOffsetX =
+      Math.sin(progress * Math.PI * 6) * Math.max(4, width * 0.065) * decay;
+  }
+  const cx = rect.cx + shakeOffsetX;
+  const cy = rect.cy;
 
   const outerColor = lerpColor("#475569", "#0284c7", fillProgress);
   const sheenColor = lerpColor("#64748b", "#38bdf8", fillProgress);
@@ -288,6 +299,70 @@ export function drawPipe(ctx, rect, pipe, time = 0) {
   } else if (pipe.type === PIPE_TYPE.GATE) {
     drawGateOverlay(ctx, cx, cy, width, Boolean(pipe.open));
   }
+
+  // Port-level water leak drips at open mismatched/unconnected ends
+  if (fillProgress > 0.35 && pipe.leaks && pipe.leaks.length > 0) {
+    drawPortLeaks(ctx, cx, cy, half, width, pipe.leaks, fillProgress, time);
+  }
+}
+
+/**
+ * Draws small animated water leak droplets spraying and dripping downward from
+ * open, unconnected ports on pressurized pipes.
+ */
+function drawPortLeaks(ctx, cx, cy, half, cellSize, leaks, fillProgress, time) {
+  const dropRadius = Math.max(1.8, cellSize * 0.032);
+  const alpha = Math.min(1, (fillProgress - 0.35) / 0.45);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  for (let i = 0; i < leaks.length; i += 1) {
+    const dir = leaks[i];
+    let ox = cx;
+    let oy = cy;
+    let vx = 0;
+    let vy = 0;
+
+    if (dir === DIR.TOP) {
+      oy = cy - half;
+      vy = -1;
+    } else if (dir === DIR.RIGHT) {
+      ox = cx + half;
+      vx = 1;
+    } else if (dir === DIR.BOTTOM) {
+      oy = cy + half;
+      vy = 1;
+    } else if (dir === DIR.LEFT) {
+      ox = cx - half;
+      vx = -1;
+    }
+
+    // Soft leak shimmer right at the open port flange
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7 + i * 1.9);
+    ctx.fillStyle = `rgba(125, 211, 252, ${0.42 + pulse * 0.35})`;
+    ctx.beginPath();
+    ctx.arc(ox, oy, dropRadius * (1.25 + pulse * 0.45), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Three animated droplets curving gently downward with gravity
+    for (let d = 0; d < 3; d += 1) {
+      const phase = (time * 1.65 + d * 0.33 + i * 0.17) % 1;
+      const spread = (d - 1) * cellSize * 0.06;
+      const sprayDist = phase * cellSize * 0.24;
+      const gravity = phase * phase * cellSize * 0.22;
+
+      const dx = ox + vx * sprayDist + (vy !== 0 ? spread * phase : 0);
+      const dy = oy + vy * sprayDist + gravity + (vx !== 0 ? spread * phase * 0.4 : 0);
+
+      ctx.fillStyle = `rgba(186, 230, 253, ${(1 - phase) * 0.9})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, dropRadius * (1 - phase * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
 }
 
 /**

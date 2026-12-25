@@ -8,7 +8,9 @@ import {
 import { LEVELS } from "./levels.js";
 import {
   rotatePipe,
+  triggerPipeShake,
   updatePipeRotation,
+  updatePipeShake,
   updatePipeWater,
 } from "./pipe.js";
 import {
@@ -218,6 +220,7 @@ function update(dt) {
     state.grid.forEach((pipe) => {
       updatePipeRotation(pipe, dt);
       updatePipeWater(pipe, dt);
+      updatePipeShake(pipe, dt);
     });
   }
 }
@@ -346,7 +349,11 @@ canvasEl.addEventListener("pointerdown", (event) => {
   }
   state.selectedCell = { col: hit.col, row: hit.row };
   const pipe = state.grid.get(hit.col, hit.row);
-  if (pipe && !pipe.locked) {
+  if (pipe) {
+    if (pipe.locked) {
+      triggerPipeShake(pipe);
+      return;
+    }
     rotatePipe(pipe, 1);
     state.moves += 1;
     state.totalMoves += 1;
